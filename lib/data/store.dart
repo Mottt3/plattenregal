@@ -26,6 +26,7 @@ class PlattenStore extends ChangeNotifier {
   late Directory _dir;
   bool welcomeShown = false;
   DateTime? lastBackup;
+  bool _nmDone = false;
   SortMode sortMode = SortMode.artist;
 
   File get _dataFile => File('${_dir.path}/platten.json');
@@ -50,12 +51,30 @@ class PlattenStore extends ChangeNotifier {
         final s = jsonDecode(await _settingsFile.readAsString()) as Map;
         welcomeShown = (s['welcomeShown'] ?? false) as bool;
         lastBackup = DateTime.tryParse((s['lastBackup'] ?? '') as String);
+        _nmDone = (s['nmDone'] ?? false) as bool;
         sortMode = SortMode.values.firstWhere(
           (m) => m.name == s['sort'],
           orElse: () => SortMode.artist,
         );
       }
     } catch (_) {}
+    // Einmalig: fehlenden Zustand auf Near Mint setzen.
+    if (!_nmDone) {
+      var changed = false;
+      for (final p in _all.where((p) => !p.wish)) {
+        if (p.condMedia.isEmpty) {
+          p.condMedia = 'NM';
+          changed = true;
+        }
+        if (p.condSleeve.isEmpty) {
+          p.condSleeve = 'NM';
+          changed = true;
+        }
+      }
+      if (changed) await _save();
+      _nmDone = true;
+      await _saveSettings();
+    }
     notifyListeners();
   }
 
@@ -168,6 +187,8 @@ class PlattenStore extends ChangeNotifier {
   Future<void> moveToCollection(Platte p) async {
     p.wish = false;
     p.added = DateTime.now();
+    if (p.condMedia.isEmpty) p.condMedia = 'NM';
+    if (p.condSleeve.isEmpty) p.condSleeve = 'NM';
     await upsert(p);
   }
 
@@ -182,6 +203,7 @@ class PlattenStore extends ChangeNotifier {
       'welcomeShown': welcomeShown,
       'sort': sortMode.name,
       'lastBackup': lastBackup?.toIso8601String(),
+      'nmDone': _nmDone,
     }));
   }
 

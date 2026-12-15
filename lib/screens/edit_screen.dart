@@ -66,8 +66,9 @@ class _EditScreenState extends State<EditScreen> {
     _place = TextEditingController(text: p?.place ?? '');
     _price = TextEditingController(
         text: p?.price == null ? '' : p!.price!.toStringAsFixed(2).replaceAll('.', ','));
-    _condMedia = p?.condMedia ?? '';
-    _condSleeve = p?.condSleeve ?? '';
+    // Standard: Near Mint
+    _condMedia = (p == null || p.condMedia.isEmpty) ? 'NM' : p.condMedia;
+    _condSleeve = (p == null || p.condSleeve.isEmpty) ? 'NM' : p.condSleeve;
     _discogsId = p?.discogsId;
     _discogsMaster = p?.discogsMaster ?? false;
     _artistFocus.addListener(() {
