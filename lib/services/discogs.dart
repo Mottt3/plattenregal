@@ -170,7 +170,6 @@ Future<List<DiscogsAlbum>> albenVon(String artist) async {
   final data = await _get('/database/search', {
     'artist': artist,
     'type': 'master',
-    'format': 'Vinyl',
     'per_page': '100',
   });
   var list = _results(data, 'results');
@@ -204,6 +203,41 @@ Future<List<DiscogsAlbum>> albenVon(String artist) async {
   }
   albums.sort((x, y) => (x.year ?? 9999).compareTo(y.year ?? 9999));
   return albums;
+}
+
+/// Sucht gezielt nach Interpret + Albumtitel.
+Future<List<DiscogsAlbum>> sucheAlbum(String artist, String album) async {
+  Future<List<DiscogsAlbum>> run(String type, Map<String, String> extra) async {
+    final data = await _get('/database/search', {
+      'type': type,
+      'per_page': '20',
+      ...extra,
+    });
+    final seen = <String>{};
+    final out = <DiscogsAlbum>[];
+    for (final r in _results(data, 'results')) {
+      final (a, t) = _splitTitle((r['title'] ?? '') as String);
+      if (t.isEmpty || !seen.add('${a.toLowerCase()}|${t.toLowerCase()}')) continue;
+      out.add(DiscogsAlbum(
+        id: (r['id'] as num?)?.toInt() ?? 0,
+        isMaster: type == 'master',
+        artist: a.isEmpty ? artist : a,
+        album: t,
+        year: _yearOf(r['year']),
+        genre: _genreOf(r),
+        coverUrl: (r['cover_image'] ?? '') as String,
+        thumb: (r['thumb'] ?? '') as String,
+      ));
+    }
+    return out;
+  }
+
+  var list = await run('master', {'artist': artist, 'release_title': album});
+  if (list.isEmpty) list = await run('master', {'q': '$artist $album'});
+  if (list.isEmpty) {
+    list = await run('release', {'artist': artist, 'release_title': album, 'format': 'Vinyl'});
+  }
+  return list;
 }
 
 /// Alle Vinyl-Pressungen eines Albums, älteste zuerst.

@@ -179,15 +179,96 @@ class _EditScreenState extends State<EditScreen> {
       final list = await albenVon(a);
       if (!mounted || _albumsFor != a) return;
       setState(() => _albums = list);
+      if (list.isEmpty) _toast('Keine Alben von „$a“ gefunden. Probier „Bei Discogs suchen“.');
     } on DiscogsException catch (e) {
       _albumsFor = '';
       _toast(e.message);
-    } catch (_) {
+    } catch (e) {
       _albumsFor = '';
+      _toast('Alben konnten nicht geladen werden: $e');
     } finally {
       if (mounted) setState(() => _loadingAlbums = false);
     }
   }
+
+  /// Gezielte Suche nach Interpret + Album (Button).
+  Future<void> _searchTitle() async {
+    final artist = _artist.text.trim(), album = _album.text.trim();
+    if (artist.isEmpty || album.isEmpty) {
+      _toast('Bitte erst Interpret und Album eintragen.');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() => _searching = true);
+    List<DiscogsAlbum> found;
+    try {
+      found = await sucheAlbum(artist, album);
+    } on DiscogsException catch (e) {
+      _toast(e.message);
+      if (mounted) setState(() => _searching = false);
+      return;
+    } catch (e) {
+      _toast('Suche fehlgeschlagen: $e');
+      if (mounted) setState(() => _searching = false);
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _searching = false);
+    if (found.isEmpty) {
+      _toast('Discogs hat dazu nichts gefunden. Stimmt die Schreibweise?');
+      return;
+    }
+    final pick = found.length == 1 ? found.first : await _chooseAlbum(found);
+    if (pick != null && mounted) await _pickAlbum(pick);
+  }
+
+  Future<DiscogsAlbum?> _chooseAlbum(List<DiscogsAlbum> list) {
+    return showModalBottomSheet<DiscogsAlbum>(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.7),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 20, 20, 8),
+                child: Text('Welches Album meinst du?',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final a in list)
+                      ListTile(
+                        leading: _thumb(a.thumb),
+                        title: Text(a.album),
+                        subtitle: Text([a.artist, if (a.year != null) '${a.year}'].join(' · ')),
+                        onTap: () => Navigator.pop(c, a),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _thumb(String url) => ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: url.startsWith('https://')
+              ? Image.network(url,
+                  fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.album))
+              : const Icon(Icons.album),
+        ),
+      );
 
   /// Album gewählt: Pressungen laden und auswählen lassen.
   Future<void> _pickAlbum(DiscogsAlbum a) async {
@@ -357,6 +438,7 @@ class _EditScreenState extends State<EditScreen> {
       ),
       body: Form(
         key: _form,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
           children: [
@@ -390,6 +472,15 @@ class _EditScreenState extends State<EditScreen> {
             const SizedBox(height: 20),
             _artistField(),
             _albumField(),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.tonalIcon(
+                onPressed: _searching ? null : _searchTitle,
+                icon: const Icon(Icons.search),
+                label: const Text('Bei Discogs suchen'),
+              ),
+            ),
+            const SizedBox(height: 18),
             _field(_year, 'Erscheinungsjahr', number: true),
             _field(_label, 'Label'),
             _field(_genre, 'Genre'),
@@ -476,18 +567,7 @@ class _EditScreenState extends State<EditScreen> {
         options,
         onSel,
         (a) => ListTile(
-          leading: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: SizedBox(
-              width: 44,
-              height: 44,
-              child: a.thumb.startsWith('https://')
-                  ? Image.network(a.thumb,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const Icon(Icons.album))
-                  : const Icon(Icons.album),
-            ),
-          ),
+          leading: _thumb(a.thumb),
           title: Text(a.album),
           subtitle: a.year != null ? Text('${a.year}') : null,
         ),
