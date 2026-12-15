@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../config.dart';
 import '../data/store.dart';
+import '../models/platte.dart';
 import '../widgets/wallet_view.dart';
 import 'edit_screen.dart';
 
@@ -15,12 +16,27 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
 
+  bool _searchOpen = false;
+  final _search = TextEditingController();
+  final Set<String> _genres = {};
+  final Set<int> _decades = {};
+  final Set<String> _labels = {};
+
+  int get _filterCount => _genres.length + _decades.length + _labels.length;
+
   @override
   void initState() {
     super.initState();
+    _search.addListener(() => setState(() {}));
     if (!store.welcomeShown) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _showWelcome());
     }
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
   }
 
   Future<void> _showWelcome() async {
@@ -41,72 +57,215 @@ class _HomeScreenState extends State<HomeScreen> {
     await store.markWelcomeShown();
   }
 
+  static List<String> _genresOf(Platte p) =>
+      p.genre.split(',').map((g) => g.trim()).where((g) => g.isNotEmpty).toList();
+
+  static int? _decadeOf(Platte p) => p.year == null ? null : (p.year! ~/ 10) * 10;
+
+  List<Platte> _apply(List<Platte> list) {
+    final q = _search.text.trim().toLowerCase();
+    return list.where((p) {
+      if (q.isNotEmpty) {
+        final hay = [p.artist, p.album, p.label, p.genre, p.notes, p.barcode, p.place, '${p.year ?? ''}']
+            .join(' ')
+            .toLowerCase();
+        if (!q.split(RegExp(r'\s+')).every(hay.contains)) return false;
+      }
+      if (_genres.isNotEmpty && !_genresOf(p).any(_genres.contains)) return false;
+      if (_decades.isNotEmpty && !_decades.contains(_decadeOf(p))) return false;
+      if (_labels.isNotEmpty && !_labels.contains(p.label)) return false;
+      return true;
+    }).toList();
+  }
+
+  Future<void> _openFilter(List<Platte> base) async {
+    final genres = (base.expand(_genresOf).toSet().toList()..sort());
+    final decades = (base.map(_decadeOf).whereType<int>().toSet().toList()..sort());
+    final labels = (base.map((p) => p.label).where((l) => l.isNotEmpty).toSet().toList()..sort());
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setSheet) {
+          void toggle<T>(Set<T> set, T v) {
+            setSheet(() => set.contains(v) ? set.remove(v) : set.add(v));
+            setState(() {});
+          }
+
+          Widget group<T>(String title, List<T> values, Set<T> selected, String Function(T) text) {
+            if (values.isEmpty) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final v in values)
+                        FilterChip(
+                          label: Text(text(v)),
+                          selected: selected.contains(v),
+                          onSelected: (_) => toggle(selected, v),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          }
+
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.75),
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text('Filter',
+                            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                      ),
+                      if (_filterCount > 0)
+                        TextButton(
+                          onPressed: () {
+                            setSheet(() {
+                              _genres.clear();
+                              _decades.clear();
+                              _labels.clear();
+                            });
+                            setState(() {});
+                          },
+                          child: const Text('Zurücksetzen'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (genres.isEmpty && decades.isEmpty && labels.isEmpty)
+                    const Text('Sobald Platten mit Genre, Jahr oder Label erfasst sind, '
+                        'kannst du hier danach filtern.'),
+                  group<String>('Genre', genres, _genres, (g) => g),
+                  group<int>('Jahrzehnt', decades, _decades, (d) => '${d}er'),
+                  group<String>('Label', labels, _labels, (l) => l),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
-        final sammlung = store.sammlung;
-        final wunsch = store.wunschliste;
-        final count = _tab == 0 ? sammlung.length : wunsch.length;
-        final countText = _tab == 0
-            ? (count == 1 ? '1 Platte' : '$count Platten')
-            : (count == 1 ? '1 Wunsch' : '$count Wünsche');
+        final base = _tab == 0 ? store.sammlung : store.wunschliste;
+        final shown = _apply(base);
+        final filtered = _search.text.trim().isNotEmpty || _filterCount > 0;
+        String n(int c) => _tab == 0
+            ? (c == 1 ? '1 Platte' : '$c Platten')
+            : (c == 1 ? '1 Wunsch' : '$c Wünsche');
+        final countText = filtered ? '${shown.length} von ${n(base.length)}' : n(base.length);
 
         return Scaffold(
           appBar: AppBar(
+            title: _searchOpen
+                ? TextField(
+                    controller: _search,
+                    autofocus: true,
+                    textInputAction: TextInputAction.search,
+                    decoration: const InputDecoration(
+                      hintText: 'Interpret, Album, Label …',
+                      border: InputBorder.none,
+                    ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _tab == 0 ? appName : 'Wunschliste',
+                        style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1),
+                      ),
+                      Text(countText,
+                          style: const TextStyle(fontSize: 13, color: Colors.white60)),
+                    ],
+                  ),
             actions: [
-              PopupMenuButton<SortMode>(
-                tooltip: 'Sortieren',
-                icon: const Icon(Icons.sort),
-                initialValue: store.sortMode,
-                onSelected: store.setSort,
+              IconButton(
+                tooltip: _searchOpen ? 'Suche schließen' : 'Suchen',
+                icon: Icon(_searchOpen ? Icons.close : Icons.search),
+                onPressed: () => setState(() {
+                  if (_searchOpen) _search.clear();
+                  _searchOpen = !_searchOpen;
+                }),
+              ),
+              IconButton(
+                tooltip: 'Filter',
+                onPressed: () => _openFilter(base),
+                icon: Badge(
+                  isLabelVisible: _filterCount > 0,
+                  label: Text('$_filterCount'),
+                  child: const Icon(Icons.filter_list),
+                ),
+              ),
+              PopupMenuButton<Object>(
+                tooltip: 'Mehr',
+                onSelected: (v) {
+                  if (v is SortMode) {
+                    store.setSort(v);
+                  } else if (v == 'info') {
+                    showDialog<void>(
+                      context: context,
+                      builder: (c) => AlertDialog(
+                        title: const Text(appName),
+                        content: const Text('Version $buildNumber'),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK')),
+                        ],
+                      ),
+                    );
+                  }
+                },
                 itemBuilder: (c) => [
+                  const PopupMenuItem<Object>(
+                    enabled: false,
+                    child: Text('Sortieren nach'),
+                  ),
                   for (final m in SortMode.values)
-                    CheckedPopupMenuItem<SortMode>(
+                    CheckedPopupMenuItem<Object>(
                       value: m,
                       checked: store.sortMode == m,
                       child: Text(sortLabels[m]!),
                     ),
+                  const PopupMenuDivider(),
+                  const PopupMenuItem<Object>(value: 'info', child: Text('Info & Version')),
                 ],
               ),
-              IconButton(
-                tooltip: 'Info',
-                icon: const Icon(Icons.info_outline),
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (c) => AlertDialog(
-                    title: const Text(appName),
-                    content: const Text('Version $buildNumber'),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK')),
-                    ],
-                  ),
-                ),
-              ),
             ],
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _tab == 0 ? appName : 'Wunschliste',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-                Text(countText,
-                    style: const TextStyle(fontSize: 13, color: Colors.white60)),
-              ],
-            ),
           ),
           body: IndexedStack(
             index: _tab,
             children: [
               WalletView(
-                items: sammlung,
-                emptyText: 'Noch keine Platten im Regal.\nTippe unten auf „Platte hinzufügen“.',
+                items: _tab == 0 ? shown : store.sammlung,
+                emptyText: filtered && _tab == 0
+                    ? 'Keine Platte passt zur Suche oder zum Filter.'
+                    : 'Noch keine Platten im Regal.\nTippe unten auf „Platte hinzufügen“.',
               ),
               WalletView(
-                items: wunsch,
-                emptyText: 'Die Wunschliste ist leer.\nWelche Platte fehlt noch?',
+                items: _tab == 1 ? shown : store.wunschliste,
+                emptyText: filtered && _tab == 1
+                    ? 'Kein Wunsch passt zur Suche oder zum Filter.'
+                    : 'Die Wunschliste ist leer.\nWelche Platte fehlt noch?',
               ),
             ],
           ),
@@ -119,10 +278,21 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _tab,
-            onDestinationSelected: (i) => setState(() => _tab = i),
+            onDestinationSelected: (i) => setState(() {
+              _tab = i;
+              _genres.clear();
+              _decades.clear();
+              _labels.clear();
+            }),
             destinations: const [
-              NavigationDestination(icon: Icon(Icons.album_outlined), selectedIcon: Icon(Icons.album), label: 'Sammlung'),
-              NavigationDestination(icon: Icon(Icons.favorite_border), selectedIcon: Icon(Icons.favorite), label: 'Wunschliste'),
+              NavigationDestination(
+                  icon: Icon(Icons.album_outlined),
+                  selectedIcon: Icon(Icons.album),
+                  label: 'Sammlung'),
+              NavigationDestination(
+                  icon: Icon(Icons.favorite_border),
+                  selectedIcon: Icon(Icons.favorite),
+                  label: 'Wunschliste'),
             ],
           ),
         );

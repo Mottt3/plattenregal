@@ -28,6 +28,9 @@ class _EditScreenState extends State<EditScreen> {
   String _barcode = '';
   int? _discogsId;
   bool _searching = false;
+  late DateTime _bought;
+  late final TextEditingController _place, _price;
+  String _condMedia = '', _condSleeve = '';
 
   final _artistFocus = FocusNode();
   final _albumFocus = FocusNode();
@@ -58,6 +61,12 @@ class _EditScreenState extends State<EditScreen> {
     _format = TextEditingController(text: p?.format ?? '');
     _country = TextEditingController(text: p?.country ?? '');
     _barcode = p?.barcode ?? '';
+    _bought = p?.added ?? DateTime.now();
+    _place = TextEditingController(text: p?.place ?? '');
+    _price = TextEditingController(
+        text: p?.price == null ? '' : p!.price!.toStringAsFixed(2).replaceAll('.', ','));
+    _condMedia = p?.condMedia ?? '';
+    _condSleeve = p?.condSleeve ?? '';
     _discogsId = p?.discogsId;
     _artistFocus.addListener(() {
       if (!_artistFocus.hasFocus) _loadAlbums(_artist.text);
@@ -73,7 +82,7 @@ class _EditScreenState extends State<EditScreen> {
 
   @override
   void dispose() {
-    for (final c in [_artist, _album, _year, _label, _genre, _notes, _format, _country]) {
+    for (final c in [_artist, _album, _year, _label, _genre, _notes, _format, _country, _place, _price]) {
       c.dispose();
     }
     _albumTimer?.cancel();
@@ -420,10 +429,14 @@ class _EditScreenState extends State<EditScreen> {
       country: _country.text.trim(),
       barcode: _barcode,
       discogsId: _discogsId,
+      place: _place.text.trim(),
+      price: double.tryParse(_price.text.trim().replaceAll('€', '').replaceAll(',', '.').trim()),
+      condMedia: _condMedia,
+      condSleeve: _condSleeve,
       frontPath: front,
       backPath: back,
       wish: old?.wish ?? widget.wish,
-      added: old?.added,
+      added: _bought,
     );
     await store.upsert(p);
     if (mounted) Navigator.of(context).pop();
@@ -497,6 +510,16 @@ class _EditScreenState extends State<EditScreen> {
             _field(_genre, 'Genre'),
             _field(_format, 'Pressung / Format'),
             _field(_country, 'Land'),
+            if (!(widget.existing?.wish ?? widget.wish)) ...[
+              _section('Zustand'),
+              _condition('Zustand Platte', _condMedia, (v) => setState(() => _condMedia = v)),
+              _condition('Zustand Cover', _condSleeve, (v) => setState(() => _condSleeve = v)),
+              _section('Kauf'),
+              _dateField(),
+              _field(_place, 'Gekauft bei (Laden, Flohmarkt, Online …)'),
+              _priceField(),
+            ],
+            _section('Sonstiges'),
             _field(_notes, 'Notizen', lines: 4),
           ],
         ),
@@ -645,6 +668,79 @@ class _EditScreenState extends State<EditScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _section(String title) => Padding(
+        padding: const EdgeInsets.only(top: 10, bottom: 12),
+        child: Text(title,
+            style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: Theme.of(context).colorScheme.primary)),
+      );
+
+  Widget _condition(String label, String value, ValueChanged<String> onChanged) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: DropdownButtonFormField<String>(
+        initialValue: value,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
+        items: [
+          const DropdownMenuItem(value: '', child: Text('– nicht angegeben –')),
+          for (final e in conditionGrades.entries)
+            DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis)),
+        ],
+        onChanged: (v) => onChanged(v ?? ''),
+      ),
+    );
+  }
+
+  Widget _dateField() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(4),
+        onTap: () async {
+          final d = await showDatePicker(
+            context: context,
+            initialDate: _bought,
+            firstDate: DateTime(1950),
+            lastDate: DateTime.now().add(const Duration(days: 1)),
+            helpText: 'Wann gekauft?',
+          );
+          if (d != null) setState(() => _bought = d);
+        },
+        child: InputDecorator(
+          decoration: const InputDecoration(
+            labelText: 'Gekauft am',
+            border: OutlineInputBorder(),
+            suffixIcon: Icon(Icons.calendar_today_outlined),
+          ),
+          child: Text(formatDate(_bought), style: const TextStyle(fontSize: 16)),
+        ),
+      ),
+    );
+  }
+
+  Widget _priceField() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: TextFormField(
+        controller: _price,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: const InputDecoration(
+          labelText: 'Preis',
+          suffixText: '€',
+          border: OutlineInputBorder(),
+        ),
+        validator: (v) {
+          final t = (v ?? '').trim().replaceAll('€', '').replaceAll(',', '.').trim();
+          if (t.isEmpty) return null;
+          return double.tryParse(t) == null ? 'Bitte eine Zahl wie 24,99 eingeben' : null;
+        },
       ),
     );
   }

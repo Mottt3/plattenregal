@@ -1,7 +1,7 @@
 // Persönliche Einstellungen fürs Geschenk.
 // Hier kann der Begrüßungstext jederzeit angepasst werden.
 
-const String appName = 'Plattenregal';
+const String appName = 'MROSEK';
 
 const String welcomeTitle = 'Frohe Weihnachten!';
 

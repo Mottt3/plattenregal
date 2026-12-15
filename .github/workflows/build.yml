@@ -29,7 +29,7 @@ jobs:
           flutter create --platforms=android --org de.plattenregal --project-name plattenregal .
           rm -rf test
           M=android/app/src/main/AndroidManifest.xml
-          sed -i 's/android:label="plattenregal"/android:label="Plattenregal"/' $M
+          sed -i 's/android:label="plattenregal"/android:label="MROSEK"/' $M
           sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.CAMERA"/>\n    <application#' $M
           cat $M | head -8
 
@@ -43,6 +43,9 @@ jobs:
 
       - name: Abhängigkeiten laden
         run: flutter pub get
+
+      - name: App-Icon erzeugen
+        run: dart run flutter_launcher_icons
 
       - name: Code prüfen
         run: flutter analyze --no-fatal-infos --no-fatal-warnings

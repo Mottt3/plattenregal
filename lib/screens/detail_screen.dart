@@ -212,10 +212,11 @@ class _InfoTable extends StatelessWidget {
       if (platte.format.isNotEmpty) ('Pressung', platte.format),
       if (platte.country.isNotEmpty) ('Land', platte.country),
       if (platte.barcode.isNotEmpty) ('Barcode', platte.barcode),
-      (
-        platte.wish ? 'Auf der Liste seit' : 'Im Regal seit',
-        '${platte.added.day}.${platte.added.month}.${platte.added.year}'
-      ),
+      if (platte.condMedia.isNotEmpty) ('Zustand Platte', platte.condMedia),
+      if (platte.condSleeve.isNotEmpty) ('Zustand Cover', platte.condSleeve),
+      (platte.wish ? 'Auf der Liste seit' : 'Gekauft am', formatDate(platte.added)),
+      if (platte.place.isNotEmpty) ('Gekauft bei', platte.place),
+      if (platte.price != null) ('Preis', formatPrice(platte.price!)),
     ];
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
