@@ -293,6 +293,14 @@ Future<List<DiscogsTreffer>> pressungen(DiscogsAlbum a) async {
   }).toList();
 }
 
+/// Günstigstes aktuelles Angebot einer Pressung in Euro (null = keins).
+Future<double?> marktwert(int releaseId) async {
+  final data = await _get('/marketplace/stats/$releaseId', {'curr_abbr': 'EUR'});
+  final lp = data['lowest_price'];
+  if (lp is Map && lp['value'] is num) return (lp['value'] as num).toDouble();
+  return null;
+}
+
 /// Titelliste einer Pressung oder eines Albums.
 Future<List<Map<String, String>>> titelliste(int id, {bool master = false}) async {
   final data = await _get(master ? '/masters/$id' : '/releases/$id', {});

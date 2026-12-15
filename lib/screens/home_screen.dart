@@ -11,6 +11,7 @@ import '../models/platte.dart';
 import '../widgets/wallet_view.dart';
 import 'detail_screen.dart';
 import 'edit_screen.dart';
+import 'stats_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -388,6 +389,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 onSelected: (v) {
                   if (v is SortMode) {
                     store.setSort(v);
+                  } else if (v == 'stats') {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const StatsScreen()),
+                    );
                   } else if (v == 'info') {
                     showDialog<void>(
                       context: context,
@@ -402,6 +407,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   }
                 },
                 itemBuilder: (c) => [
+                  const PopupMenuItem<Object>(
+                    value: 'stats',
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.insights_outlined),
+                      title: Text('Statistiken und Wert'),
+                    ),
+                  ),
+                  const PopupMenuDivider(),
                   const PopupMenuItem<Object>(
                     enabled: false,
                     child: Text('Sortieren nach'),

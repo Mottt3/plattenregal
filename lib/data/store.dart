@@ -104,6 +104,14 @@ class PlattenStore extends ChangeNotifier {
     return l;
   }
 
+  /// Marktwert einer Platte neu abfragen und speichern.
+  Future<void> refreshMarketValue(Platte p, Future<double?> Function(int) fetch) async {
+    if (!p.canHaveMarketValue) return;
+    p.marketValue = await fetch(p.discogsId!);
+    p.marketChecked = DateTime.now();
+    await upsert(p);
+  }
+
   Future<void> toggleFavorite(Platte p) async {
     p.favorite = !p.favorite;
     await upsert(p);

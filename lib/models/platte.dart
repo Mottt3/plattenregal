@@ -21,6 +21,8 @@ class Platte {
     this.backPath,
     this.wish = false,
     this.favorite = false,
+    this.marketValue,
+    this.marketChecked,
     DateTime? added,
   })  : added = added ?? DateTime.now(),
         tracks = tracks ?? [];
@@ -58,6 +60,10 @@ class Platte {
   /// true = steht auf der Wunschliste, false = in der Sammlung
   bool wish;
   bool favorite;
+
+  /// Günstigstes aktuelles Angebot auf dem Discogs-Marktplatz (Euro)
+  double? marketValue;
+  DateTime? marketChecked;
   DateTime added;
 
   Map<String, dynamic> toJson() => {
@@ -82,6 +88,8 @@ class Platte {
         'backPath': backPath,
         'wish': wish,
         'favorite': favorite,
+        'marketValue': marketValue,
+        'marketChecked': marketChecked?.toIso8601String(),
         'added': added.toIso8601String(),
       };
 
@@ -109,6 +117,8 @@ class Platte {
         backPath: j['backPath'] as String?,
         wish: (j['wish'] ?? false) as bool,
         favorite: (j['favorite'] ?? false) as bool,
+        marketValue: (j['marketValue'] as num?)?.toDouble(),
+        marketChecked: DateTime.tryParse((j['marketChecked'] ?? '') as String),
         added: DateTime.tryParse((j['added'] ?? '') as String),
       );
 }
@@ -128,3 +138,11 @@ String formatDate(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 
 String formatPrice(double p) => '${p.toStringAsFixed(2).replaceAll('.', ',')} €';
+
+extension MarktwertInfo on Platte {
+  /// Marktwert lässt sich nur für eine konkrete Pressung abfragen.
+  bool get canHaveMarketValue => discogsId != null && !discogsMaster && !wish;
+
+  bool get marketValueStale =>
+      marketChecked == null || DateTime.now().difference(marketChecked!).inDays >= 7;
+}

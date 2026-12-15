@@ -56,6 +56,7 @@ class DetailScreen extends StatelessWidget {
               Text(p.album, style: const TextStyle(fontSize: 18, color: Colors.white70)),
               const SizedBox(height: 18),
               _InfoTable(platte: p),
+              if (p.canHaveMarketValue) _MarketValue(platte: p),
               if (p.discogsId != null || p.tracks.isNotEmpty) _Tracklist(platte: p),
               if (p.notes.trim().isNotEmpty) ...[
                 const SizedBox(height: 18),
@@ -349,6 +350,95 @@ class _TracklistState extends State<_Tracklist> {
                 ],
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Marktwert von Discogs: wird automatisch aktualisiert, wenn älter als 7 Tage.
+class _MarketValue extends StatefulWidget {
+  const _MarketValue({required this.platte});
+  final Platte platte;
+
+  @override
+  State<_MarketValue> createState() => _MarketValueState();
+}
+
+class _MarketValueState extends State<_MarketValue> {
+  bool _loading = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.platte.marketValueStale) _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      await store.refreshMarketValue(widget.platte, marktwert);
+    } on DiscogsException catch (e) {
+      _error = e.message;
+    } catch (_) {
+      _error = 'Marktwert konnte nicht geladen werden.';
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.platte;
+    final gold = Theme.of(context).colorScheme.primary;
+    String text;
+    if (_loading) {
+      text = 'Wird abgefragt …';
+    } else if (_error != null) {
+      text = _error!;
+    } else if (p.marketValue != null) {
+      text = 'ab ${formatPrice(p.marketValue!)}';
+    } else if (p.marketChecked != null) {
+      text = 'Gerade kein Angebot auf Discogs';
+    } else {
+      text = '–';
+    }
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.fromLTRB(16, 12, 6, 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1C1C1C),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.sell_outlined, color: gold),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Marktwert (Discogs)', style: TextStyle(color: Colors.white54, fontSize: 13)),
+                const SizedBox(height: 2),
+                Text(text,
+                    style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: p.marketValue != null && !_loading ? gold : null)),
+                if (p.marketChecked != null && !_loading)
+                  Text('Stand ${formatDate(p.marketChecked!)} · günstigstes Angebot',
+                      style: const TextStyle(color: Colors.white38, fontSize: 12)),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Aktualisieren',
+            onPressed: _loading ? null : _load,
+            icon: const Icon(Icons.refresh),
+          ),
         ],
       ),
     );
