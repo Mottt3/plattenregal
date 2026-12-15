@@ -209,6 +209,9 @@ class _InfoTable extends StatelessWidget {
       if (platte.year != null) ('Jahr', '${platte.year}'),
       if (platte.label.isNotEmpty) ('Label', platte.label),
       if (platte.genre.isNotEmpty) ('Genre', platte.genre),
+      if (platte.format.isNotEmpty) ('Pressung', platte.format),
+      if (platte.country.isNotEmpty) ('Land', platte.country),
+      if (platte.barcode.isNotEmpty) ('Barcode', platte.barcode),
       (
         platte.wish ? 'Auf der Liste seit' : 'Im Regal seit',
         '${platte.added.day}.${platte.added.month}.${platte.added.year}'

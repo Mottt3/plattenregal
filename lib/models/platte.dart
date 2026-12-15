@@ -7,6 +7,10 @@ class Platte {
     this.label = '',
     this.genre = '',
     this.notes = '',
+    this.barcode = '',
+    this.country = '',
+    this.format = '',
+    this.discogsId,
     this.frontPath,
     this.backPath,
     this.wish = false,
@@ -20,6 +24,12 @@ class Platte {
   String label;
   String genre;
   String notes;
+  String barcode;
+  String country;
+
+  /// Pressung / Format, z. B. "Vinyl, LP, Album, Reissue"
+  String format;
+  int? discogsId;
   String? frontPath;
   String? backPath;
 
@@ -35,6 +45,10 @@ class Platte {
         'label': label,
         'genre': genre,
         'notes': notes,
+        'barcode': barcode,
+        'country': country,
+        'format': format,
+        'discogsId': discogsId,
         'frontPath': frontPath,
         'backPath': backPath,
         'wish': wish,
@@ -49,6 +63,10 @@ class Platte {
         label: (j['label'] ?? '') as String,
         genre: (j['genre'] ?? '') as String,
         notes: (j['notes'] ?? '') as String,
+        barcode: (j['barcode'] ?? '') as String,
+        country: (j['country'] ?? '') as String,
+        format: (j['format'] ?? '') as String,
+        discogsId: j['discogsId'] as int?,
         frontPath: j['frontPath'] as String?,
         backPath: j['backPath'] as String?,
         wish: (j['wish'] ?? false) as bool,

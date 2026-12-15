@@ -28,6 +28,10 @@ jobs:
         run: |
           flutter create --platforms=android --org de.plattenregal --project-name plattenregal .
           rm -rf test
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="plattenregal"/android:label="Plattenregal"/' $M
+          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.CAMERA"/>\n    <application#' $M
+          cat $M | head -8
 
       - name: Abhängigkeiten laden
         run: flutter pub get
@@ -36,7 +40,11 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
       - name: APK bauen
-        run: flutter build apk --release
+        env:
+          DISCOGS_TOKEN: ${{ secrets.DISCOGS_TOKEN }}
+        run: |
+          if [ -z "$DISCOGS_TOKEN" ]; then echo "::warning::DISCOGS_TOKEN fehlt"; fi
+          flutter build apk --release --dart-define=DISCOGS_TOKEN="$DISCOGS_TOKEN"
 
       - name: APK umbenennen
         run: cp build/app/outputs/flutter-apk/app-release.apk Plattenregal.apk

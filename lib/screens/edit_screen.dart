@@ -5,6 +5,8 @@ import 'package:image_picker/image_picker.dart';
 
 import '../data/store.dart';
 import '../models/platte.dart';
+import '../services/discogs.dart';
+import 'scanner_screen.dart';
 
 /// Neue Platte anlegen oder bestehende bearbeiten.
 class EditScreen extends StatefulWidget {
@@ -20,7 +22,11 @@ class EditScreen extends StatefulWidget {
 class _EditScreenState extends State<EditScreen> {
   final _form = GlobalKey<FormState>();
   final _picker = ImagePicker();
-  late final TextEditingController _artist, _album, _year, _label, _genre, _notes;
+  late final TextEditingController _artist, _album, _year, _label, _genre, _notes,
+      _format, _country;
+  String _barcode = '';
+  int? _discogsId;
+  bool _searching = false;
 
   String? _front; // aktueller Pfad (gespeichert)
   String? _back;
@@ -38,13 +44,17 @@ class _EditScreenState extends State<EditScreen> {
     _label = TextEditingController(text: p?.label ?? '');
     _genre = TextEditingController(text: p?.genre ?? '');
     _notes = TextEditingController(text: p?.notes ?? '');
+    _format = TextEditingController(text: p?.format ?? '');
+    _country = TextEditingController(text: p?.country ?? '');
+    _barcode = p?.barcode ?? '';
+    _discogsId = p?.discogsId;
     _front = p?.frontPath;
     _back = p?.backPath;
   }
 
   @override
   void dispose() {
-    for (final c in [_artist, _album, _year, _label, _genre, _notes]) {
+    for (final c in [_artist, _album, _year, _label, _genre, _notes, _format, _country]) {
       c.dispose();
     }
     super.dispose();
@@ -95,12 +105,126 @@ class _EditScreenState extends State<EditScreen> {
     }
   }
 
+  void _toast(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _scan() async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const ScannerScreen()),
+    );
+    if (code == null || code.isEmpty || !mounted) return;
+    setState(() {
+      _searching = true;
+      _barcode = code;
+    });
+    try {
+      final hits = await sucheBarcode(code);
+      if (!mounted) return;
+      if (hits.isEmpty) {
+        _toast('Zu diesem Barcode hat Discogs nichts gefunden. Bitte von Hand ausfüllen.');
+        return;
+      }
+      final hit = hits.length == 1 ? hits.first : await _choose(hits);
+      if (hit == null || !mounted) return;
+      setState(() {
+        _artist.text = hit.artist;
+        _album.text = hit.album;
+        _year.text = hit.year?.toString() ?? '';
+        _label.text = hit.label;
+        _genre.text = hit.genre;
+        _format.text = hit.format;
+        _country.text = hit.country;
+        _discogsId = hit.id;
+      });
+      if (_newFront == null && _front == null) {
+        final path = await ladeCover(hit.coverUrl);
+        if (path != null && mounted) setState(() => _newFront = XFile(path));
+      }
+      _toast('Gefunden: ${hit.artist} – ${hit.album}');
+    } on DiscogsException catch (e) {
+      _toast(e.message);
+    } catch (e) {
+      _toast('Suche fehlgeschlagen: $e');
+    } finally {
+      if (mounted) setState(() => _searching = false);
+    }
+  }
+
+  /// Mehrere Pressungen zum selben Barcode: auswählen lassen.
+  Future<DiscogsTreffer?> _choose(List<DiscogsTreffer> hits) {
+    return showModalBottomSheet<DiscogsTreffer>(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.7),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 20, 20, 8),
+                child: Text('Welche Pressung ist es?',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final h in hits)
+                      ListTile(
+                        title: Text('${h.artist} – ${h.album}'),
+                        subtitle: Text([
+                          if (h.year != null) '${h.year}',
+                          if (h.country.isNotEmpty) h.country,
+                          if (h.label.isNotEmpty) h.label,
+                          if (h.format.isNotEmpty) h.format,
+                        ].join(' · ')),
+                        onTap: () => Navigator.pop(c, h),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
-    setState(() => _saving = true);
-
     final old = widget.existing;
     final id = old?.id ?? store.newId();
+
+    if (old == null) {
+      final dup = store.findDuplicate(
+        id: id,
+        barcode: _barcode,
+        artist: _artist.text,
+        album: _album.text,
+      );
+      if (dup != null) {
+        final where = dup.wish ? 'auf der Wunschliste' : 'in der Sammlung';
+        final go = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            icon: const Icon(Icons.copy_all_outlined),
+            title: const Text('Schon vorhanden'),
+            content: Text('„${dup.album}“ von ${dup.artist} ist bereits $where. '
+                'Trotzdem noch einmal speichern?'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Abbrechen')),
+              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Trotzdem speichern')),
+            ],
+          ),
+        );
+        if (go != true) return;
+      }
+    }
+
+    setState(() => _saving = true);
     var front = _front, back = _back;
     if (_newFront != null) {
       await store.deleteImage(old?.frontPath);
@@ -119,6 +243,10 @@ class _EditScreenState extends State<EditScreen> {
       label: _label.text.trim(),
       genre: _genre.text.trim(),
       notes: _notes.text.trim(),
+      format: _format.text.trim(),
+      country: _country.text.trim(),
+      barcode: _barcode,
+      discogsId: _discogsId,
       frontPath: front,
       backPath: back,
       wish: old?.wish ?? widget.wish,
@@ -151,6 +279,14 @@ class _EditScreenState extends State<EditScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
           children: [
+            _ScanButton(searching: _searching, onTap: _searching ? null : _scan),
+            if (_barcode.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('Barcode: $_barcode',
+                    style: const TextStyle(color: Colors.white54, fontSize: 13)),
+              ),
+            const SizedBox(height: 16),
             Row(
               children: [
                 Expanded(
@@ -176,6 +312,8 @@ class _EditScreenState extends State<EditScreen> {
             _field(_year, 'Erscheinungsjahr', number: true),
             _field(_label, 'Label'),
             _field(_genre, 'Genre'),
+            _field(_format, 'Pressung / Format'),
+            _field(_country, 'Land'),
             _field(_notes, 'Notizen', lines: 4),
           ],
         ),
@@ -255,6 +393,58 @@ class _PhotoTile extends StatelessWidget {
                     child: Text(label, style: const TextStyle(fontSize: 12)),
                   ),
                 ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ScanButton extends StatelessWidget {
+  const _ScanButton({required this.searching, required this.onTap});
+  final bool searching;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.primaryContainer,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 36,
+                height: 36,
+                child: searching
+                    ? const Padding(
+                        padding: EdgeInsets.all(6),
+                        child: CircularProgressIndicator(strokeWidth: 3),
+                      )
+                    : Icon(Icons.qr_code_scanner, size: 32, color: scheme.onPrimaryContainer),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(searching ? 'Suche bei Discogs …' : 'Barcode scannen',
+                        style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: scheme.onPrimaryContainer)),
+                    const SizedBox(height: 2),
+                    Text('Füllt Interpret, Album, Jahr & Co. automatisch aus',
+                        style: TextStyle(fontSize: 13, color: scheme.onPrimaryContainer)),
+                  ],
+                ),
+              ),
             ],
           ),
         ),

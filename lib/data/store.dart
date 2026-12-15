@@ -74,6 +74,23 @@ class PlattenStore extends ChangeNotifier {
     return l;
   }
 
+  /// Sucht eine Platte, die es schon gibt (gleicher Barcode oder
+  /// gleicher Interpret + Album).
+  Platte? findDuplicate({
+    required String id,
+    required String barcode,
+    required String artist,
+    required String album,
+  }) {
+    String n(String s) => s.trim().toLowerCase();
+    for (final p in _all) {
+      if (p.id == id) continue;
+      if (barcode.isNotEmpty && p.barcode == barcode) return p;
+      if (n(p.artist) == n(artist) && n(p.album) == n(album)) return p;
+    }
+    return null;
+  }
+
   String newId() => DateTime.now().microsecondsSinceEpoch.toString();
 
   Future<void> upsert(Platte p) async {
