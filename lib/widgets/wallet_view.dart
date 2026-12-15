@@ -82,16 +82,15 @@ class _WalletViewState extends State<WalletView> {
 
     return ListView.builder(
       controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+      padding: EdgeInsets.fromLTRB(16, 8, g != null ? 4 : 16, 120),
       itemCount: items.length,
       itemBuilder: (context, i) {
         final p = items[i];
         final last = i == items.length - 1;
         final open = last || p.id == _expanded;
-        // Vor einer neuen Buchstabengruppe die Karte sauber abschneiden.
-        final clip = !open && i + 1 < items.length && header(i + 1);
+        final showLetter = header(i);
 
-        final Widget card = Builder(
+        return Builder(
           builder: (itemContext) => TweenAnimationBuilder<double>(
             tween: Tween(end: open ? 1.0 : _visible / cardHeight),
             duration: const Duration(milliseconds: 260),
@@ -103,35 +102,38 @@ class _WalletViewState extends State<WalletView> {
             ),
             child: Padding(
               padding: EdgeInsets.only(bottom: open && !last ? 10 : 0),
-              child: RecordCard(
-                platte: p,
-                hint: p.id == _expanded && !last,
-                onTap: () => _tap(p, last, itemContext),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: RecordCard(
+                      platte: p,
+                      hint: p.id == _expanded && !last,
+                      onTap: () => _tap(p, last, itemContext),
+                    ),
+                  ),
+                  if (g != null)
+                    SizedBox(
+                      width: 30,
+                      child: showLetter
+                          ? Padding(
+                              padding: const EdgeInsets.only(top: 16),
+                              child: Text(
+                                g(p),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: theme.colorScheme.primary,
+                                ),
+                              ),
+                            )
+                          : null,
+                    ),
+                ],
               ),
             ),
           ),
-        );
-        final body = clip ? ClipRect(child: card) : card;
-        if (!header(i)) return body;
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              color: theme.scaffoldBackgroundColor,
-              padding: EdgeInsets.fromLTRB(4, i == 0 ? 0 : 14, 4, 8),
-              child: Text(
-                g!(p),
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.5,
-                  color: theme.colorScheme.primary,
-                ),
-              ),
-            ),
-            body,
-          ],
         );
       },
     );

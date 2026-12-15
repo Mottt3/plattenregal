@@ -172,8 +172,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   static const _months = [
-    'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni',
-    'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember',
+    'Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez',
   ];
 
   /// Zwischenüberschriften passend zur Sortierung.
@@ -182,8 +181,9 @@ class _HomeScreenState extends State<HomeScreen> {
     return switch (store.sortMode) {
       SortMode.artist => (p) => WalletViewLetters.of(p.artist),
       SortMode.album => (p) => WalletViewLetters.of(p.album),
-      SortMode.year => (p) => p.year == null ? 'Ohne Jahr' : '${(p.year! ~/ 10) * 10}er',
-      SortMode.added => (p) => '${_months[p.added.month - 1]} ${p.added.year}',
+      SortMode.year => (p) =>
+          p.year == null ? '–' : "'${((p.year! % 100) ~/ 10 * 10).toString().padLeft(2, '0')}",
+      SortMode.added => (p) => _months[p.added.month - 1],
     };
   }
 
