@@ -226,7 +226,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _restore() async {
-    final picked = await FilePicker.platform.pickFiles(type: FileType.any);
+    final picked = await FilePicker.pickFiles(type: FileType.any);
     final path = picked?.files.single.path;
     if (path == null || !mounted) return;
 
