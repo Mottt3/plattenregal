@@ -31,6 +31,7 @@ class _EditScreenState extends State<EditScreen> {
   final _artistFocus = FocusNode();
   final _albumFocus = FocusNode();
   String _artistQuery = '';
+  String _albumQuery = '';
   String _albumsFor = '';
   bool _loadingAlbums = false;
   List<DiscogsAlbum> _albums = const [];
@@ -539,10 +540,22 @@ class _EditScreenState extends State<EditScreen> {
       textEditingController: _album,
       focusNode: _albumFocus,
       displayStringForOption: (a) => a.album,
-      optionsBuilder: (v) {
+      optionsBuilder: (v) async {
         final q = v.text.trim().toLowerCase();
-        if (_albums.isEmpty) return const <DiscogsAlbum>[];
-        return _albums.where((a) => a.album.toLowerCase().contains(q));
+        final local = _albums.where((a) => a.album.toLowerCase().contains(q)).toList();
+        final artist = _artist.text.trim();
+        if (q.length < 3 || artist.isEmpty || local.length >= 5) return local;
+        // Nicht (genug) in der Liste: direkt bei Discogs nachfragen.
+        _albumQuery = q;
+        await Future<void>.delayed(const Duration(milliseconds: 450));
+        if (_albumQuery != q) return local;
+        try {
+          final remote = await albumVorschlaege(artist, v.text.trim());
+          final seen = local.map((a) => a.album.toLowerCase()).toSet();
+          return [...local, ...remote.where((a) => seen.add(a.album.toLowerCase()))];
+        } catch (_) {
+          return local;
+        }
       },
       onSelected: _pickAlbum,
       fieldViewBuilder: (ctx, ctrl, focus, onSubmit) => _field(

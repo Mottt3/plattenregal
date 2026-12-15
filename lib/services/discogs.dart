@@ -165,44 +165,70 @@ Future<List<String>> sucheInterpreten(String q) async {
       .toList();
 }
 
-/// Alle Vinyl-Alben eines Interpreten, nach Jahr sortiert.
+DiscogsAlbum _albumAus(Map<String, dynamic> r, String artist, bool isMaster) {
+  final (a, album) = _splitTitle((r['title'] ?? '') as String);
+  return DiscogsAlbum(
+    id: (r['id'] as num?)?.toInt() ?? 0,
+    isMaster: isMaster,
+    artist: a.isEmpty ? artist : a,
+    album: album,
+    year: _yearOf(r['year']),
+    genre: _genreOf(r),
+    coverUrl: (r['cover_image'] ?? '') as String,
+    thumb: (r['thumb'] ?? '') as String,
+  );
+}
+
+/// Alle Alben eines Interpreten (bis zu 300), nach Jahr sortiert.
 Future<List<DiscogsAlbum>> albenVon(String artist) async {
-  final data = await _get('/database/search', {
-    'artist': artist,
-    'type': 'master',
-    'per_page': '100',
-  });
-  var list = _results(data, 'results');
+  final raw = <Map<String, dynamic>>[];
   var isMaster = true;
-  if (list.isEmpty) {
+  for (var page = 1; page <= 3; page++) {
+    final data = await _get('/database/search', {
+      'artist': artist,
+      'type': 'master',
+      'per_page': '100',
+      'page': '$page',
+    });
+    final r = _results(data, 'results');
+    raw.addAll(r);
+    final pages = ((data['pagination'] as Map?)?['pages'] as num?)?.toInt() ?? 1;
+    if (r.length < 100 || page >= pages) break;
+  }
+  if (raw.isEmpty) {
     isMaster = false;
-    list = _results(
+    raw.addAll(_results(
         await _get('/database/search', {
           'artist': artist,
           'type': 'release',
           'format': 'Vinyl',
           'per_page': '100',
         }),
-        'results');
+        'results'));
   }
   final seen = <String>{};
   final albums = <DiscogsAlbum>[];
-  for (final r in list) {
-    final (a, album) = _splitTitle((r['title'] ?? '') as String);
-    if (album.isEmpty || !seen.add(album.toLowerCase())) continue;
-    albums.add(DiscogsAlbum(
-      id: (r['id'] as num?)?.toInt() ?? 0,
-      isMaster: isMaster,
-      artist: a.isEmpty ? artist : a,
-      album: album,
-      year: _yearOf(r['year']),
-      genre: _genreOf(r),
-      coverUrl: (r['cover_image'] ?? '') as String,
-      thumb: (r['thumb'] ?? '') as String,
-    ));
+  for (final r in raw) {
+    final a = _albumAus(r, artist, isMaster);
+    if (a.album.isEmpty || !seen.add(a.album.toLowerCase())) continue;
+    albums.add(a);
   }
   albums.sort((x, y) => (x.year ?? 9999).compareTo(y.year ?? 9999));
   return albums;
+}
+
+/// Album-Vorschläge beim Tippen (direkt bei Discogs gefragt).
+Future<List<DiscogsAlbum>> albumVorschlaege(String artist, String title) async {
+  final data = await _get('/database/search', {
+    'type': 'master',
+    'artist': artist,
+    'release_title': title,
+    'per_page': '15',
+  });
+  return _results(data, 'results')
+      .map((r) => _albumAus(r, artist, true))
+      .where((a) => a.album.isNotEmpty)
+      .toList();
 }
 
 /// Sucht gezielt nach Interpret + Albumtitel.
