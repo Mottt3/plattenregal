@@ -70,12 +70,12 @@ class _ScannerScreenState extends State<ScannerScreen> {
     final code = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Barcode eintippen'),
+        title: const Text('Barcode oder Katalognummer'),
         content: TextField(
           controller: c,
           autofocus: true,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(hintText: 'z. B. 093624747528'),
+          textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(hintText: 'z. B. 093624747528 oder SHVL 804'),
           onSubmitted: (v) => Navigator.pop(ctx, v),
         ),
         actions: [
@@ -84,8 +84,8 @@ class _ScannerScreenState extends State<ScannerScreen> {
         ],
       ),
     );
-    final digits = (code ?? '').replaceAll(RegExp(r'\D'), '');
-    if (digits.isNotEmpty) _finish(digits);
+    final text = (code ?? '').trim();
+    if (text.isNotEmpty) _finish(text);
   }
 
   @override

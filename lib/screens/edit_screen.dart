@@ -28,6 +28,13 @@ class _EditScreenState extends State<EditScreen> {
   int? _discogsId;
   bool _searching = false;
 
+  final _artistFocus = FocusNode();
+  final _albumFocus = FocusNode();
+  String _artistQuery = '';
+  String _albumsFor = '';
+  bool _loadingAlbums = false;
+  List<DiscogsAlbum> _albums = const [];
+
   String? _front; // aktueller Pfad (gespeichert)
   String? _back;
   XFile? _newFront; // neu aufgenommen, noch nicht gespeichert
@@ -48,6 +55,9 @@ class _EditScreenState extends State<EditScreen> {
     _country = TextEditingController(text: p?.country ?? '');
     _barcode = p?.barcode ?? '';
     _discogsId = p?.discogsId;
+    _artistFocus.addListener(() {
+      if (!_artistFocus.hasFocus) _loadAlbums(_artist.text);
+    });
     _front = p?.frontPath;
     _back = p?.backPath;
   }
@@ -57,6 +67,8 @@ class _EditScreenState extends State<EditScreen> {
     for (final c in [_artist, _album, _year, _label, _genre, _notes, _format, _country]) {
       c.dispose();
     }
+    _artistFocus.dispose();
+    _albumFocus.dispose();
     super.dispose();
   }
 
@@ -123,26 +135,84 @@ class _EditScreenState extends State<EditScreen> {
       final hits = await sucheBarcode(code);
       if (!mounted) return;
       if (hits.isEmpty) {
-        _toast('Zu diesem Barcode hat Discogs nichts gefunden. Bitte von Hand ausfüllen.');
+        _toast('Dazu hat Discogs nichts gefunden. Versuch es über Interpret und Album.');
         return;
       }
       final hit = hits.length == 1 ? hits.first : await _choose(hits);
       if (hit == null || !mounted) return;
-      setState(() {
-        _artist.text = hit.artist;
-        _album.text = hit.album;
-        _year.text = hit.year?.toString() ?? '';
-        _label.text = hit.label;
-        _genre.text = hit.genre;
-        _format.text = hit.format;
-        _country.text = hit.country;
-        _discogsId = hit.id;
-      });
-      if (_newFront == null && _front == null) {
-        final path = await ladeCover(hit.coverUrl);
-        if (path != null && mounted) setState(() => _newFront = XFile(path));
-      }
+      await _apply(hit);
       _toast('Gefunden: ${hit.artist} – ${hit.album}');
+    } on DiscogsException catch (e) {
+      _toast(e.message);
+    } catch (e) {
+      _toast('Suche fehlgeschlagen: $e');
+    } finally {
+      if (mounted) setState(() => _searching = false);
+    }
+  }
+
+  /// Übernimmt eine gefundene Pressung ins Formular.
+  Future<void> _apply(DiscogsTreffer hit) async {
+    setState(() {
+      if (hit.artist.isNotEmpty) _artist.text = hit.artist;
+      if (hit.album.isNotEmpty) _album.text = hit.album;
+      _year.text = hit.year?.toString() ?? '';
+      _label.text = hit.label;
+      if (hit.genre.isNotEmpty) _genre.text = hit.genre;
+      _format.text = hit.format;
+      _country.text = hit.country;
+      _discogsId = hit.id;
+    });
+    if (_newFront == null && _front == null) {
+      final path = await ladeCover(hit.coverUrl);
+      if (path != null && mounted) setState(() => _newFront = XFile(path));
+    }
+  }
+
+  /// Lädt im Hintergrund alle Alben des Interpreten.
+  Future<void> _loadAlbums(String artist) async {
+    final a = artist.trim();
+    if (a.length < 2 || a.toLowerCase() == _albumsFor.toLowerCase()) return;
+    _albumsFor = a;
+    setState(() => _loadingAlbums = true);
+    try {
+      final list = await albenVon(a);
+      if (!mounted || _albumsFor != a) return;
+      setState(() => _albums = list);
+    } on DiscogsException catch (e) {
+      _albumsFor = '';
+      _toast(e.message);
+    } catch (_) {
+      _albumsFor = '';
+    } finally {
+      if (mounted) setState(() => _loadingAlbums = false);
+    }
+  }
+
+  /// Album gewählt: Pressungen laden und auswählen lassen.
+  Future<void> _pickAlbum(DiscogsAlbum a) async {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _album.text = a.album;
+      if (a.genre.isNotEmpty) _genre.text = a.genre;
+      _searching = true;
+    });
+    try {
+      final list = await pressungen(a);
+      if (!mounted) return;
+      if (list.isEmpty) {
+        await _apply(DiscogsTreffer(
+          id: a.id,
+          artist: a.artist,
+          album: a.album,
+          year: a.year,
+          genre: a.genre,
+          coverUrl: a.coverUrl,
+        ));
+        return;
+      }
+      final hit = list.length == 1 ? list.first : await _choose(list);
+      if (hit != null && mounted) await _apply(hit);
     } on DiscogsException catch (e) {
       _toast(e.message);
     } catch (e) {
@@ -168,17 +238,28 @@ class _EditScreenState extends State<EditScreen> {
                 child: Text('Welche Pressung ist es?',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
               ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text('Tipp: Label und Katalognummer stehen meist auf dem Etikett der Platte.',
+                    style: TextStyle(color: Colors.white54, fontSize: 13)),
+              ),
               Flexible(
                 child: ListView(
                   shrinkWrap: true,
                   children: [
                     for (final h in hits)
                       ListTile(
-                        title: Text('${h.artist} – ${h.album}'),
-                        subtitle: Text([
-                          if (h.year != null) '${h.year}',
+                        leading: SizedBox(
+                          width: 52,
+                          child: Text(h.year?.toString() ?? '?',
+                              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                        ),
+                        title: Text([
                           if (h.country.isNotEmpty) h.country,
                           if (h.label.isNotEmpty) h.label,
+                        ].join(' · ')),
+                        subtitle: Text([
+                          if (h.catno.isNotEmpty) h.catno,
                           if (h.format.isNotEmpty) h.format,
                         ].join(' · ')),
                         onTap: () => Navigator.pop(c, h),
@@ -307,8 +388,8 @@ class _EditScreenState extends State<EditScreen> {
               ],
             ),
             const SizedBox(height: 20),
-            _field(_artist, 'Interpret', required: true),
-            _field(_album, 'Album', required: true),
+            _artistField(),
+            _albumField(),
             _field(_year, 'Erscheinungsjahr', number: true),
             _field(_label, 'Label'),
             _field(_genre, 'Genre'),
@@ -321,18 +402,148 @@ class _EditScreenState extends State<EditScreen> {
     );
   }
 
+  Widget _artistField() {
+    return RawAutocomplete<String>(
+      textEditingController: _artist,
+      focusNode: _artistFocus,
+      optionsBuilder: (v) async {
+        final q = v.text.trim();
+        if (q.length < 2 || !_artistFocus.hasFocus) return const <String>[];
+        _artistQuery = q;
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        if (_artistQuery != q) return const <String>[];
+        try {
+          final names = await sucheInterpreten(q);
+          return names.where((n) => n.toLowerCase() != q.toLowerCase() || names.length > 1);
+        } catch (_) {
+          return const <String>[];
+        }
+      },
+      onSelected: (name) {
+        _artist.text = name;
+        _albumFocus.requestFocus();
+        _loadAlbums(name);
+      },
+      fieldViewBuilder: (ctx, ctrl, focus, onSubmit) => _field(
+        ctrl,
+        'Interpret',
+        required: true,
+        focus: focus,
+        hint: 'Tippen – Vorschläge kommen von Discogs',
+      ),
+      optionsViewBuilder: (ctx, onSel, options) => _optionsView<String>(
+        options,
+        onSel,
+        (n) => ListTile(
+          dense: true,
+          leading: const Icon(Icons.person_outline),
+          title: Text(n, style: const TextStyle(fontSize: 16)),
+        ),
+      ),
+    );
+  }
+
+  Widget _albumField() {
+    return RawAutocomplete<DiscogsAlbum>(
+      textEditingController: _album,
+      focusNode: _albumFocus,
+      displayStringForOption: (a) => a.album,
+      optionsBuilder: (v) {
+        final q = v.text.trim().toLowerCase();
+        if (_albums.isEmpty) return const <DiscogsAlbum>[];
+        return _albums.where((a) => a.album.toLowerCase().contains(q));
+      },
+      onSelected: _pickAlbum,
+      fieldViewBuilder: (ctx, ctrl, focus, onSubmit) => _field(
+        ctrl,
+        'Album',
+        required: true,
+        focus: focus,
+        hint: _loadingAlbums
+            ? 'Lade Alben …'
+            : _albums.isNotEmpty
+                ? '${_albums.length} Alben gefunden – antippen oder tippen'
+                : null,
+        suffix: _loadingAlbums
+            ? const Padding(
+                padding: EdgeInsets.all(14),
+                child: SizedBox(
+                    width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+              )
+            : null,
+      ),
+      optionsViewBuilder: (ctx, onSel, options) => _optionsView<DiscogsAlbum>(
+        options,
+        onSel,
+        (a) => ListTile(
+          leading: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: a.thumb.startsWith('https://')
+                  ? Image.network(a.thumb,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const Icon(Icons.album))
+                  : const Icon(Icons.album),
+            ),
+          ),
+          title: Text(a.album),
+          subtitle: a.year != null ? Text('${a.year}') : null,
+        ),
+      ),
+    );
+  }
+
+  Widget _optionsView<T extends Object>(
+    Iterable<T> options,
+    AutocompleteOnSelected<T> onSelected,
+    Widget Function(T) tile,
+  ) {
+    return Align(
+      alignment: Alignment.topLeft,
+      child: Material(
+        color: const Color(0xFF262626),
+        elevation: 8,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: 320,
+            maxWidth: MediaQuery.of(context).size.width - 40,
+          ),
+          child: ListView(
+            padding: EdgeInsets.zero,
+            shrinkWrap: true,
+            children: [
+              for (final o in options) InkWell(onTap: () => onSelected(o), child: tile(o)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _field(TextEditingController c, String label,
-      {bool required = false, bool number = false, int lines = 1}) {
+      {bool required = false,
+      bool number = false,
+      int lines = 1,
+      FocusNode? focus,
+      String? hint,
+      Widget? suffix}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: TextFormField(
         controller: c,
+        focusNode: focus,
         maxLines: lines,
         keyboardType: number ? TextInputType.number : TextInputType.text,
         textCapitalization:
             number ? TextCapitalization.none : TextCapitalization.sentences,
         decoration: InputDecoration(
           labelText: required ? '$label *' : label,
+          helperText: hint,
+          suffixIcon: suffix,
           border: const OutlineInputBorder(),
         ),
         validator: (v) {
@@ -440,7 +651,7 @@ class _ScanButton extends StatelessWidget {
                             fontWeight: FontWeight.w700,
                             color: scheme.onPrimaryContainer)),
                     const SizedBox(height: 2),
-                    Text('Füllt Interpret, Album, Jahr & Co. automatisch aus',
+                    Text('Oder Katalognummer – füllt alles automatisch aus',
                         style: TextStyle(fontSize: 13, color: scheme.onPrimaryContainer)),
                   ],
                 ),

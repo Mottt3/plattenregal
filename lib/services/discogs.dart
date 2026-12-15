@@ -7,7 +7,7 @@ import 'package:path_provider/path_provider.dart';
 /// Wird beim Bauen aus dem GitHub-Secret DISCOGS_TOKEN eingesetzt.
 const discogsToken = String.fromEnvironment('DISCOGS_TOKEN');
 
-const _userAgent = 'Plattenregal/0.2 +https://github.com/Mottt3/plattenregal';
+const _userAgent = 'Plattenregal/0.3 +https://github.com/Mottt3/plattenregal';
 
 class DiscogsException implements Exception {
   DiscogsException(this.message);
@@ -16,6 +16,7 @@ class DiscogsException implements Exception {
   String toString() => message;
 }
 
+/// Eine konkrete Pressung (Discogs "release").
 class DiscogsTreffer {
   DiscogsTreffer({
     required this.id,
@@ -26,6 +27,7 @@ class DiscogsTreffer {
     this.genre = '',
     this.country = '',
     this.format = '',
+    this.catno = '',
     this.coverUrl = '',
   });
 
@@ -37,34 +39,63 @@ class DiscogsTreffer {
   final String genre;
   final String country;
   final String format;
+  final String catno;
   final String coverUrl;
 }
 
-String _cleanArtist(String a) => a
+/// Ein Album eines Interpreten (Discogs "master" oder einzelnes Release).
+class DiscogsAlbum {
+  DiscogsAlbum({
+    required this.id,
+    required this.isMaster,
+    required this.artist,
+    required this.album,
+    this.year,
+    this.genre = '',
+    this.coverUrl = '',
+    this.thumb = '',
+  });
+
+  final int id;
+  final bool isMaster;
+  final String artist;
+  final String album;
+  final int? year;
+  final String genre;
+  final String coverUrl;
+  final String thumb;
+}
+
+String cleanArtist(String a) => a
     .replaceAll(RegExp(r'\s*\(\d+\)$'), '') // "Nirvana (2)" -> "Nirvana"
     .replaceAll(RegExp(r'\*$'), '')
     .trim();
 
 String _listText(dynamic v, {int max = 99}) {
-  if (v is List) {
-    return v.map((e) => '$e').toSet().take(max).join(', ');
-  }
+  if (v is List) return v.map((e) => '$e').toSet().take(max).join(', ');
   return '';
 }
 
-/// Sucht Pressungen zu einem Barcode.
-Future<List<DiscogsTreffer>> sucheBarcode(String barcode) async {
+(String, String) _splitTitle(String title) {
+  final i = title.indexOf(' - ');
+  if (i <= 0) return ('', title.trim());
+  return (cleanArtist(title.substring(0, i)), title.substring(i + 3).trim());
+}
+
+String _genreOf(Map<String, dynamic> r) => _listText([
+      ...((r['genre'] as List?) ?? const []),
+      ...((r['style'] as List?) ?? const []).take(2),
+    ], max: 3);
+
+int? _yearOf(dynamic v) => int.tryParse('${v ?? ''}'.split('-').first);
+
+Future<Map<String, dynamic>> _get(String path, Map<String, String> params) async {
   if (discogsToken.isEmpty) {
     throw DiscogsException('Der Discogs-Zugang fehlt noch in dieser App-Version.');
   }
-  final uri = Uri.https('api.discogs.com', '/database/search', {
-    'barcode': barcode,
-    'type': 'release',
-    'per_page': '20',
-  });
   final http.Response res;
   try {
-    res = await http.get(uri, headers: {
+    res = await http.get(Uri.https('api.discogs.com', path, params), headers: {
       'User-Agent': _userAgent,
       'Authorization': 'Discogs token=$discogsToken',
     }).timeout(const Duration(seconds: 15));
@@ -80,28 +111,122 @@ Future<List<DiscogsTreffer>> sucheBarcode(String barcode) async {
   if (res.statusCode != 200) {
     throw DiscogsException('Discogs antwortet gerade nicht (${res.statusCode}).');
   }
+  return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+}
 
-  final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-  final results = (data['results'] as List?) ?? const [];
-  return results.whereType<Map<String, dynamic>>().map((r) {
-    final title = (r['title'] ?? '') as String;
-    final i = title.indexOf(' - ');
-    final artist = i > 0 ? title.substring(0, i) : title;
-    final album = i > 0 ? title.substring(i + 3) : '';
-    final genres = [
-      ...((r['genre'] as List?) ?? const []),
-      ...((r['style'] as List?) ?? const []).take(2),
-    ];
-    return DiscogsTreffer(
+List<Map<String, dynamic>> _results(Map<String, dynamic> data, String key) =>
+    ((data[key] as List?) ?? const []).whereType<Map<String, dynamic>>().toList();
+
+DiscogsTreffer _trefferAusSuche(Map<String, dynamic> r) {
+  final (artist, album) = _splitTitle((r['title'] ?? '') as String);
+  return DiscogsTreffer(
+    id: (r['id'] as num?)?.toInt() ?? 0,
+    artist: artist,
+    album: album,
+    year: _yearOf(r['year']),
+    label: _listText(r['label'], max: 1),
+    genre: _genreOf(r),
+    country: (r['country'] ?? '') as String,
+    format: _listText(r['format']),
+    catno: (r['catno'] ?? '') as String,
+    coverUrl: (r['cover_image'] ?? '') as String,
+  );
+}
+
+/// Sucht Pressungen zu einem Barcode, ersatzweise zu einer Katalognummer.
+Future<List<DiscogsTreffer>> sucheBarcode(String code) async {
+  final digits = code.replaceAll(RegExp(r'[\s-]'), '');
+  var list = <Map<String, dynamic>>[];
+  if (RegExp(r'^\d{8,14}$').hasMatch(digits)) {
+    list = _results(
+        await _get('/database/search', {'barcode': digits, 'type': 'release', 'per_page': '25'}),
+        'results');
+  }
+  if (list.isEmpty) {
+    list = _results(
+        await _get('/database/search', {
+          'catno': code.trim(),
+          'type': 'release',
+          'format': 'Vinyl',
+          'per_page': '25',
+        }),
+        'results');
+  }
+  return list.map(_trefferAusSuche).toList();
+}
+
+/// Vorschläge für den Interpreten.
+Future<List<String>> sucheInterpreten(String q) async {
+  final data = await _get('/database/search', {'q': q, 'type': 'artist', 'per_page': '8'});
+  final seen = <String>{};
+  return _results(data, 'results')
+      .map((r) => cleanArtist((r['title'] ?? '') as String))
+      .where((n) => n.isNotEmpty && seen.add(n.toLowerCase()))
+      .toList();
+}
+
+/// Alle Vinyl-Alben eines Interpreten, nach Jahr sortiert.
+Future<List<DiscogsAlbum>> albenVon(String artist) async {
+  final data = await _get('/database/search', {
+    'artist': artist,
+    'type': 'master',
+    'format': 'Vinyl',
+    'per_page': '100',
+  });
+  var list = _results(data, 'results');
+  var isMaster = true;
+  if (list.isEmpty) {
+    isMaster = false;
+    list = _results(
+        await _get('/database/search', {
+          'artist': artist,
+          'type': 'release',
+          'format': 'Vinyl',
+          'per_page': '100',
+        }),
+        'results');
+  }
+  final seen = <String>{};
+  final albums = <DiscogsAlbum>[];
+  for (final r in list) {
+    final (a, album) = _splitTitle((r['title'] ?? '') as String);
+    if (album.isEmpty || !seen.add(album.toLowerCase())) continue;
+    albums.add(DiscogsAlbum(
       id: (r['id'] as num?)?.toInt() ?? 0,
-      artist: _cleanArtist(artist),
-      album: album.trim(),
-      year: int.tryParse('${r['year'] ?? ''}'),
-      label: _listText(r['label'], max: 1),
-      genre: _listText(genres, max: 3),
-      country: (r['country'] ?? '') as String,
-      format: _listText(r['format']),
+      isMaster: isMaster,
+      artist: a.isEmpty ? artist : a,
+      album: album,
+      year: _yearOf(r['year']),
+      genre: _genreOf(r),
       coverUrl: (r['cover_image'] ?? '') as String,
+      thumb: (r['thumb'] ?? '') as String,
+    ));
+  }
+  albums.sort((x, y) => (x.year ?? 9999).compareTo(y.year ?? 9999));
+  return albums;
+}
+
+/// Alle Vinyl-Pressungen eines Albums, älteste zuerst.
+Future<List<DiscogsTreffer>> pressungen(DiscogsAlbum a) async {
+  if (!a.isMaster) return const [];
+  final data = await _get('/masters/${a.id}/versions', {
+    'format': 'Vinyl',
+    'per_page': '100',
+    'sort': 'released',
+    'sort_order': 'asc',
+  });
+  return _results(data, 'versions').map((v) {
+    return DiscogsTreffer(
+      id: (v['id'] as num?)?.toInt() ?? 0,
+      artist: a.artist,
+      album: a.album,
+      year: _yearOf(v['released']),
+      label: (v['label'] ?? '') as String,
+      genre: a.genre,
+      country: (v['country'] ?? '') as String,
+      format: (v['format'] ?? '') as String,
+      catno: (v['catno'] ?? '') as String,
+      coverUrl: a.coverUrl,
     );
   }).toList();
 }
