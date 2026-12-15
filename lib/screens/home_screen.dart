@@ -1,9 +1,15 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 
 import '../config.dart';
 import '../data/store.dart';
 import '../models/platte.dart';
 import '../widgets/wallet_view.dart';
+import 'detail_screen.dart';
 import 'edit_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -22,12 +28,28 @@ class _HomeScreenState extends State<HomeScreen> {
   final Set<int> _decades = {};
   final Set<String> _labels = {};
 
+  StreamSubscription<UserAccelerometerEvent>? _shake;
+  DateTime _lastShake = DateTime(2000);
+  bool _randomOpen = false;
+  final _rnd = Random();
+
   int get _filterCount => _genres.length + _decades.length + _labels.length;
 
   @override
   void initState() {
     super.initState();
     _search.addListener(() => setState(() {}));
+    try {
+      _shake = userAccelerometerEventStream().listen((e) {
+        final g = sqrt(e.x * e.x + e.y * e.y + e.z * e.z);
+        final now = DateTime.now();
+        if (g > 14 && now.difference(_lastShake).inMilliseconds > 1500) {
+          _lastShake = now;
+          final route = ModalRoute.of(context);
+          if (route != null && route.isCurrent && !_randomOpen) _random();
+        }
+      }, onError: (_) {});
+    } catch (_) {}
     if (!store.welcomeShown) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _showWelcome());
     }
@@ -36,6 +58,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _search.dispose();
+    _shake?.cancel();
     super.dispose();
   }
 
@@ -55,6 +78,97 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     await store.markWelcomeShown();
+  }
+
+  /// "Was lege ich heute auf?"
+  Future<void> _random() async {
+    final all = store.sammlung;
+    if (all.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Erst ein paar Platten erfassen, dann klappt der Zufall.')),
+      );
+      return;
+    }
+    _randomOpen = true;
+    var p = all[_rnd.nextInt(all.length)];
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setSheet) {
+          final hasCover = p.frontPath != null && File(p.frontPath!).existsSync();
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Heute auflegen:',
+                      style: TextStyle(fontSize: 15, color: Colors.white60)),
+                  const SizedBox(height: 14),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: SizedBox(
+                      width: 220,
+                      height: 220,
+                      child: hasCover
+                          ? Image.file(File(p.frontPath!), fit: BoxFit.cover, cacheWidth: 600)
+                          : Container(
+                              color: const Color(0xFF1C1C1C),
+                              child: const Icon(Icons.album, size: 120, color: Colors.white24),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(p.artist,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                  Text(p.album,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 16, color: Colors.white70)),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                          onPressed: all.length < 2
+                              ? null
+                              : () => setSheet(() {
+                                    Platte n;
+                                    do {
+                                      n = all[_rnd.nextInt(all.length)];
+                                    } while (n.id == p.id);
+                                    p = n;
+                                  }),
+                          icon: const Icon(Icons.shuffle),
+                          label: const Text('Andere'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                          onPressed: () {
+                            Navigator.pop(c);
+                            Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => DetailScreen(id: p.id)),
+                            );
+                          },
+                          icon: const Icon(Icons.album),
+                          label: const Text('Ansehen'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    _randomOpen = false;
   }
 
   static List<String> _genresOf(Platte p) =>
@@ -200,6 +314,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
             actions: [
+              if (_tab == 0 && !_searchOpen)
+                IconButton(
+                  tooltip: 'Zufallsplatte',
+                  icon: const Icon(Icons.shuffle),
+                  onPressed: _random,
+                ),
               IconButton(
                 tooltip: _searchOpen ? 'Suche schließen' : 'Suchen',
                 icon: Icon(_searchOpen ? Icons.close : Icons.search),
@@ -257,12 +377,14 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               WalletView(
                 items: _tab == 0 ? shown : store.sammlung,
+                showIndex: store.sortMode == SortMode.artist,
                 emptyText: filtered && _tab == 0
                     ? 'Keine Platte passt zur Suche oder zum Filter.'
                     : 'Noch keine Platten im Regal.\nTippe unten auf „Platte hinzufügen“.',
               ),
               WalletView(
                 items: _tab == 1 ? shown : store.wunschliste,
+                showIndex: store.sortMode == SortMode.artist,
                 emptyText: filtered && _tab == 1
                     ? 'Kein Wunsch passt zur Suche oder zum Filter.'
                     : 'Die Wunschliste ist leer.\nWelche Platte fehlt noch?',

@@ -29,9 +29,11 @@ class DiscogsTreffer {
     this.format = '',
     this.catno = '',
     this.coverUrl = '',
+    this.isMaster = false,
   });
 
   final int id;
+  final bool isMaster;
   final String artist;
   final String album;
   final int? year;
@@ -289,6 +291,19 @@ Future<List<DiscogsTreffer>> pressungen(DiscogsAlbum a) async {
       coverUrl: a.coverUrl,
     );
   }).toList();
+}
+
+/// Titelliste einer Pressung oder eines Albums.
+Future<List<Map<String, String>>> titelliste(int id, {bool master = false}) async {
+  final data = await _get(master ? '/masters/$id' : '/releases/$id', {});
+  return _results(data, 'tracklist')
+      .where((t) => (t['type_'] ?? 'track') == 'track')
+      .map((t) => {
+            'pos': '${t['position'] ?? ''}',
+            'title': '${t['title'] ?? ''}',
+            'dur': '${t['duration'] ?? ''}',
+          })
+      .toList();
 }
 
 /// Lädt das Cover von Discogs in eine temporäre Datei.

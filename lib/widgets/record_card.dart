@@ -28,10 +28,13 @@ Color colorFor(String s) {
 /// Eine Karte im Wallet-Stapel. Oben stehen Interpret und Album,
 /// damit sie auch im Stapel lesbar bleiben.
 class RecordCard extends StatelessWidget {
-  const RecordCard({super.key, required this.platte, this.onTap});
+  const RecordCard({super.key, required this.platte, this.onTap, this.hint = false});
 
   final Platte platte;
   final VoidCallback? onTap;
+
+  /// Ausgefahrene Karte: Hinweis zum zweiten Antippen zeigen
+  final bool hint;
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +78,26 @@ class RecordCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (hint)
+                    Positioned(
+                      right: 12,
+                      bottom: 12,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: Colors.black87,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('Details', style: TextStyle(color: Colors.white, fontSize: 12)),
+                            SizedBox(width: 4),
+                            Icon(Icons.chevron_right, size: 16, color: Colors.white),
+                          ],
+                        ),
+                      ),
+                    ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
                     child: Row(

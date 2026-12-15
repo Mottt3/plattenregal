@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../data/store.dart';
 import '../models/platte.dart';
+import '../services/discogs.dart';
 import '../widgets/record_card.dart';
 import 'edit_screen.dart';
 
@@ -50,6 +51,7 @@ class DetailScreen extends StatelessWidget {
               Text(p.album, style: const TextStyle(fontSize: 18, color: Colors.white70)),
               const SizedBox(height: 18),
               _InfoTable(platte: p),
+              if (p.discogsId != null || p.tracks.isNotEmpty) _Tracklist(platte: p),
               if (p.notes.trim().isNotEmpty) ...[
                 const SizedBox(height: 18),
                 const Text('Notizen', style: TextStyle(color: Colors.white54, fontSize: 13)),
@@ -236,6 +238,109 @@ class _InfoTable extends StatelessWidget {
                     child: Text(r.$1, style: const TextStyle(color: Colors.white54)),
                   ),
                   Expanded(child: Text(r.$2, style: const TextStyle(fontSize: 16))),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Titelliste: wird einmal von Discogs geladen und dann gespeichert.
+class _Tracklist extends StatefulWidget {
+  const _Tracklist({required this.platte});
+  final Platte platte;
+
+  @override
+  State<_Tracklist> createState() => _TracklistState();
+}
+
+class _TracklistState extends State<_Tracklist> {
+  bool _loading = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.platte.tracks.isEmpty) _load();
+  }
+
+  Future<void> _load() async {
+    final p = widget.platte;
+    if (p.discogsId == null) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final t = await titelliste(p.discogsId!, master: p.discogsMaster);
+      if (t.isNotEmpty) {
+        p.tracks = t;
+        await store.upsert(p);
+      }
+    } on DiscogsException catch (e) {
+      _error = e.message;
+    } catch (_) {
+      _error = 'Titelliste konnte nicht geladen werden.';
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tracks = widget.platte.tracks;
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Titelliste', style: TextStyle(color: Colors.white54, fontSize: 13)),
+          const SizedBox(height: 6),
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            )
+          else if (tracks.isEmpty)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(_error ?? 'Keine Titelliste vorhanden.',
+                      style: const TextStyle(color: Colors.white60)),
+                ),
+                if (_error != null)
+                  TextButton(onPressed: _load, child: const Text('Nochmal')),
+              ],
+            )
+          else
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1C1C1C),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(
+                children: [
+                  for (final t in tracks)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: 36,
+                            child: Text(t['pos'] ?? '',
+                                style: const TextStyle(color: Colors.white54)),
+                          ),
+                          Expanded(
+                            child: Text(t['title'] ?? '', style: const TextStyle(fontSize: 15)),
+                          ),
+                          if ((t['dur'] ?? '').isNotEmpty)
+                            Text(t['dur']!, style: const TextStyle(color: Colors.white54)),
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ),

@@ -11,6 +11,8 @@ class Platte {
     this.country = '',
     this.format = '',
     this.discogsId,
+    this.discogsMaster = false,
+    List<Map<String, String>>? tracks,
     this.place = '',
     this.price,
     this.condMedia = '',
@@ -19,7 +21,8 @@ class Platte {
     this.backPath,
     this.wish = false,
     DateTime? added,
-  }) : added = added ?? DateTime.now();
+  })  : added = added ?? DateTime.now(),
+        tracks = tracks ?? [];
 
   final String id;
   String artist;
@@ -34,6 +37,12 @@ class Platte {
   /// Pressung / Format, z. B. "Vinyl, LP, Album, Reissue"
   String format;
   int? discogsId;
+
+  /// true, wenn discogsId ein Album ("master") statt einer Pressung ist
+  bool discogsMaster;
+
+  /// Titelliste von Discogs: {pos, title, dur}
+  List<Map<String, String>> tracks;
 
   /// Kaufinfos: Laden/Ort und Preis in Euro. Das Kaufdatum ist [added].
   String place;
@@ -61,6 +70,8 @@ class Platte {
         'country': country,
         'format': format,
         'discogsId': discogsId,
+        'discogsMaster': discogsMaster,
+        'tracks': tracks,
         'place': place,
         'price': price,
         'condMedia': condMedia,
@@ -83,6 +94,10 @@ class Platte {
         country: (j['country'] ?? '') as String,
         format: (j['format'] ?? '') as String,
         discogsId: j['discogsId'] as int?,
+        discogsMaster: (j['discogsMaster'] ?? false) as bool,
+        tracks: ((j['tracks'] as List?) ?? const [])
+            .map((t) => (t as Map).map((k, v) => MapEntry('$k', '$v')))
+            .toList(),
         place: (j['place'] ?? '') as String,
         price: (j['price'] as num?)?.toDouble(),
         condMedia: (j['condMedia'] ?? '') as String,

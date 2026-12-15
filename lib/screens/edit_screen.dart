@@ -27,6 +27,7 @@ class _EditScreenState extends State<EditScreen> {
       _format, _country;
   String _barcode = '';
   int? _discogsId;
+  bool _discogsMaster = false;
   bool _searching = false;
   late DateTime _bought;
   late final TextEditingController _place, _price;
@@ -68,6 +69,7 @@ class _EditScreenState extends State<EditScreen> {
     _condMedia = p?.condMedia ?? '';
     _condSleeve = p?.condSleeve ?? '';
     _discogsId = p?.discogsId;
+    _discogsMaster = p?.discogsMaster ?? false;
     _artistFocus.addListener(() {
       if (!_artistFocus.hasFocus) _loadAlbums(_artist.text);
     });
@@ -181,6 +183,7 @@ class _EditScreenState extends State<EditScreen> {
       _format.text = hit.format;
       _country.text = hit.country;
       _discogsId = hit.id;
+      _discogsMaster = hit.isMaster;
     });
     if (_newFront == null && _front == null) {
       final path = await ladeCover(hit.coverUrl);
@@ -309,6 +312,7 @@ class _EditScreenState extends State<EditScreen> {
           year: a.year,
           genre: a.genre,
           coverUrl: a.coverUrl,
+          isMaster: a.isMaster,
         ));
         return;
       }
@@ -429,6 +433,8 @@ class _EditScreenState extends State<EditScreen> {
       country: _country.text.trim(),
       barcode: _barcode,
       discogsId: _discogsId,
+      discogsMaster: _discogsMaster,
+      tracks: (old != null && old.discogsId == _discogsId) ? old.tracks : [],
       place: _place.text.trim(),
       price: double.tryParse(_price.text.trim().replaceAll('€', '').replaceAll(',', '.').trim()),
       condMedia: _condMedia,
@@ -546,7 +552,7 @@ class _EditScreenState extends State<EditScreen> {
       },
       onSelected: (name) {
         _artist.text = name;
-        _albumFocus.requestFocus();
+        FocusScope.of(context).unfocus();
         _loadAlbums(name);
       },
       fieldViewBuilder: (ctx, ctrl, focus, onSubmit) => _field(
