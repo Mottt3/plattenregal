@@ -320,7 +320,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
-        final base = _tab == 0 ? store.sammlung : store.wunschliste;
+        final base = _tab == 1 ? store.wunschliste : store.sammlung;
         final shown = _apply(base);
         final filtered = _search.text.trim().isNotEmpty || _filterCount > 0;
         String n(int c) => _tab == 0
@@ -329,7 +329,7 @@ class _HomeScreenState extends State<HomeScreen> {
         final countText = filtered ? '${shown.length} von ${n(base.length)}' : n(base.length);
 
         return Scaffold(
-          appBar: AppBar(
+          appBar: _tab == 2 ? null : AppBar(
             title: _searchOpen
                 ? TextField(
                     controller: _search,
@@ -389,10 +389,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 onSelected: (v) {
                   if (v is SortMode) {
                     store.setSort(v);
-                  } else if (v == 'stats') {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const StatsScreen()),
-                    );
                   } else if (v == 'info') {
                     showDialog<void>(
                       context: context,
@@ -407,15 +403,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   }
                 },
                 itemBuilder: (c) => [
-                  const PopupMenuItem<Object>(
-                    value: 'stats',
-                    child: ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(Icons.insights_outlined),
-                      title: Text('Statistiken und Wert'),
-                    ),
-                  ),
-                  const PopupMenuDivider(),
                   const PopupMenuItem<Object>(
                     enabled: false,
                     child: Text('Sortieren nach'),
@@ -449,9 +436,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     ? 'Kein Wunsch passt zur Suche oder zum Filter.'
                     : 'Die Wunschliste ist leer.\nWelche Platte fehlt noch?',
               ),
+              const StatsScreen(),
             ],
           ),
-          floatingActionButton: FloatingActionButton.extended(
+          floatingActionButton: _tab == 2 ? null : FloatingActionButton.extended(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => EditScreen(wish: _tab == 1)),
             ),
@@ -476,6 +464,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   icon: Icon(Icons.favorite_border),
                   selectedIcon: Icon(Icons.favorite),
                   label: 'Wunschliste'),
+              NavigationDestination(
+                  icon: Icon(Icons.insights_outlined),
+                  selectedIcon: Icon(Icons.insights),
+                  label: 'Statistik'),
             ],
           ),
         );
