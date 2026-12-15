@@ -12,9 +12,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -25,7 +25,9 @@ jobs:
           cache: true
 
       - name: Android-Projektdateien erzeugen
-        run: flutter create --platforms=android --org de.plattenregal --project-name plattenregal .
+        run: |
+          flutter create --platforms=android --org de.plattenregal --project-name plattenregal .
+          rm -rf test
 
       - name: Abhängigkeiten laden
         run: flutter pub get
