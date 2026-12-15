@@ -133,6 +133,11 @@ class RecordCard extends StatelessWidget {
                             ],
                           ),
                         ),
+                        if (platte.favorite)
+                          const Padding(
+                            padding: EdgeInsets.only(left: 8, top: 3),
+                            child: Icon(Icons.star, size: 16, color: Color(0xFFC9A45C)),
+                          ),
                         if (platte.year != null)
                           Padding(
                             padding: const EdgeInsets.only(left: 8, top: 2),

@@ -7,13 +7,14 @@ import 'package:path_provider/path_provider.dart';
 
 import '../models/platte.dart';
 
-enum SortMode { artist, album, year, added }
+enum SortMode { artist, album, year, added, favorites }
 
 const sortLabels = {
   SortMode.artist: 'Interpret (A–Z)',
   SortMode.album: 'Album (A–Z)',
   SortMode.year: 'Erscheinungsjahr',
   SortMode.added: 'Zuletzt erworben',
+  SortMode.favorites: 'Favoriten zuerst',
 };
 
 /// Die eine Datenquelle der App. Alles wird lokal auf dem Handy gespeichert.
@@ -87,6 +88,12 @@ class PlattenStore extends ChangeNotifier {
         SortMode.album => [byAlbum, byArtist],
         SortMode.year => [byYear, byArtist, byAlbum],
         SortMode.added => [(Platte x, Platte y) => y.added.compareTo(x.added)],
+        SortMode.favorites => [
+            (Platte x, Platte y) => (y.favorite ? 1 : 0).compareTo(x.favorite ? 1 : 0),
+            byArtist,
+            byYear,
+            byAlbum,
+          ],
       };
       for (final f in order) {
         final c = f(a, b);
@@ -95,6 +102,11 @@ class PlattenStore extends ChangeNotifier {
       return 0;
     });
     return l;
+  }
+
+  Future<void> toggleFavorite(Platte p) async {
+    p.favorite = !p.favorite;
+    await upsert(p);
   }
 
   Future<void> setSort(SortMode m) async {

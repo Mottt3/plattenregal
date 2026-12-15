@@ -24,6 +24,11 @@ class DetailScreen extends StatelessWidget {
           appBar: AppBar(
             actions: [
               IconButton(
+                tooltip: p.favorite ? 'Kein Favorit mehr' : 'Als Favorit markieren',
+                icon: Icon(p.favorite ? Icons.star : Icons.star_border),
+                onPressed: () => store.toggleFavorite(p),
+              ),
+              IconButton(
                 tooltip: 'Bearbeiten',
                 icon: const Icon(Icons.edit_outlined),
                 onPressed: () => Navigator.of(context).push(

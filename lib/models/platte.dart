@@ -20,6 +20,7 @@ class Platte {
     this.frontPath,
     this.backPath,
     this.wish = false,
+    this.favorite = false,
     DateTime? added,
   })  : added = added ?? DateTime.now(),
         tracks = tracks ?? [];
@@ -56,6 +57,7 @@ class Platte {
 
   /// true = steht auf der Wunschliste, false = in der Sammlung
   bool wish;
+  bool favorite;
   DateTime added;
 
   Map<String, dynamic> toJson() => {
@@ -79,6 +81,7 @@ class Platte {
         'frontPath': frontPath,
         'backPath': backPath,
         'wish': wish,
+        'favorite': favorite,
         'added': added.toIso8601String(),
       };
 
@@ -105,6 +108,7 @@ class Platte {
         frontPath: j['frontPath'] as String?,
         backPath: j['backPath'] as String?,
         wish: (j['wish'] ?? false) as bool,
+        favorite: (j['favorite'] ?? false) as bool,
         added: DateTime.tryParse((j['added'] ?? '') as String),
       );
 }

@@ -442,6 +442,7 @@ class _EditScreenState extends State<EditScreen> {
       frontPath: front,
       backPath: back,
       wish: old?.wish ?? widget.wish,
+      favorite: old?.favorite ?? false,
       added: _bought,
     );
     await store.upsert(p);

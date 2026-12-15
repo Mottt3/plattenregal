@@ -33,7 +33,10 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _randomOpen = false;
   final _rnd = Random();
 
-  int get _filterCount => _genres.length + _decades.length + _labels.length;
+  bool _onlyFav = false;
+
+  int get _filterCount =>
+      _genres.length + _decades.length + _labels.length + (_onlyFav ? 1 : 0);
 
   @override
   void initState() {
@@ -184,6 +187,7 @@ class _HomeScreenState extends State<HomeScreen> {
       SortMode.year => (p) =>
           p.year == null ? '–' : "'${((p.year! % 100) ~/ 10 * 10).toString().padLeft(2, '0')}",
       SortMode.added => (p) => _months[p.added.month - 1],
+      SortMode.favorites => (p) => p.favorite ? '★' : WalletViewLetters.of(p.artist),
     };
   }
 
@@ -201,6 +205,7 @@ class _HomeScreenState extends State<HomeScreen> {
             .toLowerCase();
         if (!q.split(RegExp(r'\s+')).every(hay.contains)) return false;
       }
+      if (_onlyFav && !p.favorite) return false;
       if (_genres.isNotEmpty && !_genresOf(p).any(_genres.contains)) return false;
       if (_decades.isNotEmpty && !_decades.contains(_decadeOf(p))) return false;
       if (_labels.isNotEmpty && !_labels.contains(p.label)) return false;
@@ -267,6 +272,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         TextButton(
                           onPressed: () {
                             setSheet(() {
+                              _onlyFav = false;
                               _genres.clear();
                               _decades.clear();
                               _labels.clear();
@@ -278,6 +284,21 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                   const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 18),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FilterChip(
+                        avatar: const Icon(Icons.star, size: 18),
+                        label: const Text('Nur Favoriten'),
+                        selected: _onlyFav,
+                        onSelected: (v) {
+                          setSheet(() => _onlyFav = v);
+                          setState(() {});
+                        },
+                      ),
+                    ),
+                  ),
                   if (genres.isEmpty && decades.isEmpty && labels.isEmpty)
                     const Text('Sobald Platten mit Genre, Jahr oder Label erfasst sind, '
                         'kannst du hier danach filtern.'),
@@ -427,6 +448,7 @@ class _HomeScreenState extends State<HomeScreen> {
             selectedIndex: _tab,
             onDestinationSelected: (i) => setState(() {
               _tab = i;
+              _onlyFav = false;
               _genres.clear();
               _decades.clear();
               _labels.clear();
