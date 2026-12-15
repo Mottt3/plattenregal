@@ -12,14 +12,14 @@ class WalletView extends StatefulWidget {
     super.key,
     required this.items,
     required this.emptyText,
-    this.showIndex = false,
+    this.groupOf,
   });
 
   final List<Platte> items;
   final String emptyText;
 
-  /// Buchstaben als Zwischenüberschriften (bei Sortierung nach Interpret)
-  final bool showIndex;
+  /// Liefert die Zwischenüberschrift (Buchstabe, Jahrzehnt, Monat) einer Platte
+  final String Function(Platte)? groupOf;
 
   @override
   State<WalletView> createState() => _WalletViewState();
@@ -35,12 +35,6 @@ class _WalletViewState extends State<WalletView> {
   void dispose() {
     _scroll.dispose();
     super.dispose();
-  }
-
-  static String letterOf(Platte p) {
-    final key = PlattenStore.sortKey(p.artist);
-    final l = key.isEmpty ? '#' : key[0].toUpperCase();
-    return RegExp('[A-Z]').hasMatch(l) ? l : '#';
   }
 
   void _tap(Platte p, bool last, BuildContext itemContext) {
@@ -83,8 +77,8 @@ class _WalletViewState extends State<WalletView> {
       );
     }
 
-    bool header(int i) =>
-        widget.showIndex && (i == 0 || letterOf(items[i]) != letterOf(items[i - 1]));
+    final g = widget.groupOf;
+    bool header(int i) => g != null && (i == 0 || g(items[i]) != g(items[i - 1]));
 
     return ListView.builder(
       controller: _scroll,
@@ -127,7 +121,7 @@ class _WalletViewState extends State<WalletView> {
               color: theme.scaffoldBackgroundColor,
               padding: EdgeInsets.fromLTRB(4, i == 0 ? 0 : 14, 4, 8),
               child: Text(
-                letterOf(p),
+                g!(p),
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
@@ -141,5 +135,14 @@ class _WalletViewState extends State<WalletView> {
         );
       },
     );
+  }
+}
+
+/// Anfangsbuchstabe für die Zwischenüberschriften ("The" wird ignoriert).
+class WalletViewLetters {
+  static String of(String text) {
+    final key = PlattenStore.sortKey(text);
+    final l = key.isEmpty ? '#' : key[0].toUpperCase();
+    return RegExp('[A-Z]').hasMatch(l) ? l : '#';
   }
 }

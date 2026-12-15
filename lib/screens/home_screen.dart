@@ -171,6 +171,22 @@ class _HomeScreenState extends State<HomeScreen> {
     _randomOpen = false;
   }
 
+  static const _months = [
+    'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni',
+    'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember',
+  ];
+
+  /// Zwischenüberschriften passend zur Sortierung.
+  String Function(Platte)? _groupOf() {
+    if (_search.text.trim().isNotEmpty) return null;
+    return switch (store.sortMode) {
+      SortMode.artist => (p) => WalletViewLetters.of(p.artist),
+      SortMode.album => (p) => WalletViewLetters.of(p.album),
+      SortMode.year => (p) => p.year == null ? 'Ohne Jahr' : '${(p.year! ~/ 10) * 10}er',
+      SortMode.added => (p) => '${_months[p.added.month - 1]} ${p.added.year}',
+    };
+  }
+
   static List<String> _genresOf(Platte p) =>
       p.genre.split(',').map((g) => g.trim()).where((g) => g.isNotEmpty).toList();
 
@@ -386,14 +402,14 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               WalletView(
                 items: _tab == 0 ? shown : store.sammlung,
-                showIndex: store.sortMode == SortMode.artist,
+                groupOf: _groupOf(),
                 emptyText: filtered && _tab == 0
                     ? 'Keine Platte passt zur Suche oder zum Filter.'
                     : 'Noch keine Platten im Regal.\nTippe unten auf „Platte hinzufügen“.',
               ),
               WalletView(
                 items: _tab == 1 ? shown : store.wunschliste,
-                showIndex: store.sortMode == SortMode.artist,
+                groupOf: _groupOf(),
                 emptyText: filtered && _tab == 1
                     ? 'Kein Wunsch passt zur Suche oder zum Filter.'
                     : 'Die Wunschliste ist leer.\nWelche Platte fehlt noch?',
