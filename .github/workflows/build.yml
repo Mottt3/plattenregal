@@ -29,7 +29,7 @@ jobs:
           flutter create --platforms=android --org de.plattenregal --project-name plattenregal .
           rm -rf test
           M=android/app/src/main/AndroidManifest.xml
-          sed -i 's/android:label="plattenregal"/android:label="MROSEK"/' $M
+          sed -i 's/android:label="plattenregal"/android:label="MROSEK."/' $M
           sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.CAMERA"/>\n    <application#' $M
           cat $M | head -8
 
