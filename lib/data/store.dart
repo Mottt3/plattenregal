@@ -1,0 +1,131 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../models/platte.dart';
+
+/// Die eine Datenquelle der App. Alles wird lokal auf dem Handy gespeichert.
+final store = PlattenStore();
+
+class PlattenStore extends ChangeNotifier {
+  final List<Platte> _all = [];
+  late Directory _dir;
+  bool welcomeShown = false;
+
+  File get _dataFile => File('${_dir.path}/platten.json');
+  File get _settingsFile => File('${_dir.path}/einstellungen.json');
+  Directory get _imageDir => Directory('${_dir.path}/bilder');
+
+  Future<void> load() async {
+    _dir = await getApplicationDocumentsDirectory();
+    await _imageDir.create(recursive: true);
+    try {
+      if (await _dataFile.exists()) {
+        final list = jsonDecode(await _dataFile.readAsString()) as List;
+        _all
+          ..clear()
+          ..addAll(list.map((e) => Platte.fromJson(e as Map<String, dynamic>)));
+      }
+    } catch (e) {
+      debugPrint('Konnte Sammlung nicht laden: $e');
+    }
+    try {
+      if (await _settingsFile.exists()) {
+        final s = jsonDecode(await _settingsFile.readAsString()) as Map;
+        welcomeShown = (s['welcomeShown'] ?? false) as bool;
+      }
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  List<Platte> get sammlung => _sorted(_all.where((p) => !p.wish));
+  List<Platte> get wunschliste => _sorted(_all.where((p) => p.wish));
+
+  Platte? byId(String id) {
+    for (final p in _all) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  /// Sortiert wie im Plattenladen: nach Interpret, "The" wird ignoriert.
+  static String sortKey(String artist) {
+    var s = artist.trim().toLowerCase();
+    if (s.startsWith('the ')) s = s.substring(4);
+    return s
+        .replaceAll('ä', 'a')
+        .replaceAll('ö', 'o')
+        .replaceAll('ü', 'u')
+        .replaceAll('ß', 'ss');
+  }
+
+  List<Platte> _sorted(Iterable<Platte> list) {
+    final l = list.toList();
+    l.sort((a, b) {
+      final c = sortKey(a.artist).compareTo(sortKey(b.artist));
+      if (c != 0) return c;
+      final ya = a.year ?? 9999, yb = b.year ?? 9999;
+      if (ya != yb) return ya.compareTo(yb);
+      return a.album.toLowerCase().compareTo(b.album.toLowerCase());
+    });
+    return l;
+  }
+
+  String newId() => DateTime.now().microsecondsSinceEpoch.toString();
+
+  Future<void> upsert(Platte p) async {
+    final i = _all.indexWhere((e) => e.id == p.id);
+    if (i >= 0) {
+      _all[i] = p;
+    } else {
+      _all.add(p);
+    }
+    notifyListeners();
+    await _save();
+  }
+
+  Future<void> delete(Platte p) async {
+    _all.removeWhere((e) => e.id == p.id);
+    for (final path in [p.frontPath, p.backPath]) {
+      await deleteImage(path);
+    }
+    notifyListeners();
+    await _save();
+  }
+
+  Future<void> moveToCollection(Platte p) async {
+    p.wish = false;
+    p.added = DateTime.now();
+    await upsert(p);
+  }
+
+  Future<void> markWelcomeShown() async {
+    welcomeShown = true;
+    await _settingsFile.writeAsString(jsonEncode({'welcomeShown': true}));
+  }
+
+  /// Kopiert ein aufgenommenes Foto dauerhaft in den App-Speicher.
+  Future<String> saveImage(XFile picked, String id, String side) async {
+    final ms = DateTime.now().millisecondsSinceEpoch;
+    final target = '${_imageDir.path}/${id}_${side}_$ms.jpg';
+    await File(picked.path).copy(target);
+    return target;
+  }
+
+  Future<void> deleteImage(String? path) async {
+    if (path == null) return;
+    try {
+      final f = File(path);
+      if (await f.exists()) await f.delete();
+    } catch (_) {}
+  }
+
+  Future<void> _save() async {
+    final tmp = File('${_dataFile.path}.tmp');
+    await tmp.writeAsString(jsonEncode(_all.map((p) => p.toJson()).toList()));
+    await tmp.rename(_dataFile.path);
+  }
+}

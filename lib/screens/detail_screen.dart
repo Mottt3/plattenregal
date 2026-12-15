@@ -1,0 +1,242 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../data/store.dart';
+import '../models/platte.dart';
+import '../widgets/record_card.dart';
+import 'edit_screen.dart';
+
+class DetailScreen extends StatelessWidget {
+  const DetailScreen({super.key, required this.id});
+  final String id;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final p = store.byId(id);
+        if (p == null) return const Scaffold();
+        return Scaffold(
+          appBar: AppBar(
+            actions: [
+              IconButton(
+                tooltip: 'Bearbeiten',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => EditScreen(existing: p, wish: p.wish)),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Löschen',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => _confirmDelete(context, p),
+              ),
+            ],
+          ),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+            children: [
+              Hero(
+                tag: 'card-${p.id}',
+                child: _Covers(platte: p),
+              ),
+              const SizedBox(height: 22),
+              Text(p.artist,
+                  style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, height: 1.1)),
+              const SizedBox(height: 4),
+              Text(p.album, style: const TextStyle(fontSize: 18, color: Colors.white70)),
+              const SizedBox(height: 18),
+              _InfoTable(platte: p),
+              if (p.notes.trim().isNotEmpty) ...[
+                const SizedBox(height: 18),
+                const Text('Notizen', style: TextStyle(color: Colors.white54, fontSize: 13)),
+                const SizedBox(height: 4),
+                Text(p.notes, style: const TextStyle(fontSize: 16, height: 1.4)),
+              ],
+              const SizedBox(height: 26),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF1DB954),
+                  foregroundColor: Colors.black,
+                  minimumSize: const Size.fromHeight(52),
+                ),
+                onPressed: () => _openSpotify(context, p),
+                icon: const Icon(Icons.play_arrow_rounded),
+                label: const Text('Auf Spotify anhören',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+              if (p.wish) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                  onPressed: () async {
+                    await store.moveToCollection(p);
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('„${p.album}“ ist jetzt in der Sammlung.')),
+                      );
+                      Navigator.of(context).pop();
+                    }
+                  },
+                  icon: const Icon(Icons.check),
+                  label: const Text('Gekauft – in die Sammlung'),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _openSpotify(BuildContext context, Platte p) async {
+    final query = '${p.artist} ${p.album}'.trim();
+    final uri = Uri.https('open.spotify.com', '/search/$query');
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!ok && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Spotify konnte nicht geöffnet werden.')),
+      );
+    }
+  }
+
+  Future<void> _confirmDelete(BuildContext context, Platte p) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Platte löschen?'),
+        content: Text('„${p.album}“ von ${p.artist} wird mit den Fotos entfernt.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Löschen')),
+        ],
+      ),
+    );
+    if (yes == true) {
+      if (context.mounted) Navigator.of(context).pop();
+      await store.delete(p);
+    }
+  }
+}
+
+/// Vorder- und Rückseite zum Wischen.
+class _Covers extends StatefulWidget {
+  const _Covers({required this.platte});
+  final Platte platte;
+
+  @override
+  State<_Covers> createState() => _CoversState();
+}
+
+class _CoversState extends State<_Covers> {
+  int _page = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.platte;
+    final sides = <String?>[p.frontPath, p.backPath];
+    final labels = ['Vorderseite', 'Rückseite'];
+
+    return Material(
+      color: Colors.transparent,
+      child: Column(
+        children: [
+          AspectRatio(
+            aspectRatio: 1,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: PageView.builder(
+                itemCount: 2,
+                onPageChanged: (i) => setState(() => _page = i),
+                itemBuilder: (_, i) {
+                  final path = sides[i];
+                  if (path != null && File(path).existsSync()) {
+                    return Image.file(File(path), fit: BoxFit.cover);
+                  }
+                  return Container(
+                    color: colorFor(p.artist),
+                    alignment: Alignment.center,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.photo_camera_outlined,
+                            size: 48, color: Colors.white.withAlpha(150)),
+                        const SizedBox(height: 8),
+                        Text('Kein Foto der ${labels[i]}',
+                            style: const TextStyle(color: Colors.white70)),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var i = 0; i < 2; i++)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  width: _page == i ? 22 : 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: _page == i ? Colors.white : Colors.white30,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              const SizedBox(width: 10),
+              Text(labels[_page], style: const TextStyle(color: Colors.white54, fontSize: 13)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoTable extends StatelessWidget {
+  const _InfoTable({required this.platte});
+  final Platte platte;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <(String, String)>[
+      if (platte.year != null) ('Jahr', '${platte.year}'),
+      if (platte.label.isNotEmpty) ('Label', platte.label),
+      if (platte.genre.isNotEmpty) ('Genre', platte.genre),
+      (
+        platte.wish ? 'Auf der Liste seit' : 'Im Regal seit',
+        '${platte.added.day}.${platte.added.month}.${platte.added.year}'
+      ),
+    ];
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1C1C1C),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        children: [
+          for (final r in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 130,
+                    child: Text(r.$1, style: const TextStyle(color: Colors.white54)),
+                  ),
+                  Expanded(child: Text(r.$2, style: const TextStyle(fontSize: 16))),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
