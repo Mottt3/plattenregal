@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -32,6 +33,8 @@ class _EditScreenState extends State<EditScreen> {
   final _albumFocus = FocusNode();
   String _artistQuery = '';
   String _albumQuery = '';
+  List<DiscogsAlbum> _albumSug = const [];
+  Timer? _albumTimer;
   String _albumsFor = '';
   bool _loadingAlbums = false;
   List<DiscogsAlbum> _albums = const [];
@@ -59,6 +62,11 @@ class _EditScreenState extends State<EditScreen> {
     _artistFocus.addListener(() {
       if (!_artistFocus.hasFocus) _loadAlbums(_artist.text);
     });
+    _albumFocus.addListener(() {
+      if (mounted) setState(() {});
+      if (_albumFocus.hasFocus) _updateAlbumSuggestions();
+    });
+    _album.addListener(_updateAlbumSuggestions);
     _front = p?.frontPath;
     _back = p?.backPath;
   }
@@ -68,6 +76,7 @@ class _EditScreenState extends State<EditScreen> {
     for (final c in [_artist, _album, _year, _label, _genre, _notes, _format, _country]) {
       c.dispose();
     }
+    _albumTimer?.cancel();
     _artistFocus.dispose();
     _albumFocus.dispose();
     super.dispose();
@@ -180,6 +189,7 @@ class _EditScreenState extends State<EditScreen> {
       final list = await albenVon(a);
       if (!mounted || _albumsFor != a) return;
       setState(() => _albums = list);
+      _updateAlbumSuggestions();
       if (list.isEmpty) _toast('Keine Alben von „$a“ gefunden. Probier „Bei Discogs suchen“.');
     } on DiscogsException catch (e) {
       _albumsFor = '';
@@ -535,56 +545,78 @@ class _EditScreenState extends State<EditScreen> {
     );
   }
 
+  /// Vorschläge unter dem Album-Feld: eigene Liste plus Discogs-Nachfrage.
+  void _updateAlbumSuggestions() {
+    if (!mounted) return;
+    final q = _album.text.trim().toLowerCase();
+    final local = _albums.where((a) => a.album.toLowerCase().contains(q)).toList();
+    setState(() => _albumSug = local);
+    _albumTimer?.cancel();
+    final artist = _artist.text.trim();
+    if (q.length < 3 || artist.isEmpty || local.length >= 5) return;
+    _albumQuery = q;
+    _albumTimer = Timer(const Duration(milliseconds: 450), () async {
+      try {
+        final remote = await albumVorschlaege(artist, _album.text.trim());
+        if (!mounted || _albumQuery != q) return;
+        final seen = _albumSug.map((a) => a.album.toLowerCase()).toSet();
+        setState(() => _albumSug = [
+              ..._albumSug,
+              ...remote.where((a) => seen.add(a.album.toLowerCase())),
+            ]);
+      } catch (_) {}
+    });
+  }
+
   Widget _albumField() {
-    return RawAutocomplete<DiscogsAlbum>(
-      textEditingController: _album,
-      focusNode: _albumFocus,
-      displayStringForOption: (a) => a.album,
-      optionsBuilder: (v) async {
-        final q = v.text.trim().toLowerCase();
-        final local = _albums.where((a) => a.album.toLowerCase().contains(q)).toList();
-        final artist = _artist.text.trim();
-        if (q.length < 3 || artist.isEmpty || local.length >= 5) return local;
-        // Nicht (genug) in der Liste: direkt bei Discogs nachfragen.
-        _albumQuery = q;
-        await Future<void>.delayed(const Duration(milliseconds: 450));
-        if (_albumQuery != q) return local;
-        try {
-          final remote = await albumVorschlaege(artist, v.text.trim());
-          final seen = local.map((a) => a.album.toLowerCase()).toSet();
-          return [...local, ...remote.where((a) => seen.add(a.album.toLowerCase()))];
-        } catch (_) {
-          return local;
-        }
-      },
-      onSelected: _pickAlbum,
-      fieldViewBuilder: (ctx, ctrl, focus, onSubmit) => _field(
-        ctrl,
-        'Album',
-        required: true,
-        focus: focus,
-        hint: _loadingAlbums
-            ? 'Lade Alben …'
-            : _albums.isNotEmpty
-                ? '${_albums.length} Alben gefunden – antippen oder tippen'
-                : null,
-        suffix: _loadingAlbums
-            ? const Padding(
-                padding: EdgeInsets.all(14),
-                child: SizedBox(
-                    width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-              )
-            : null,
-      ),
-      optionsViewBuilder: (ctx, onSel, options) => _optionsView<DiscogsAlbum>(
-        options,
-        onSel,
-        (a) => ListTile(
-          leading: _thumb(a.thumb),
-          title: Text(a.album),
-          subtitle: a.year != null ? Text('${a.year}') : null,
+    final show = _albumFocus.hasFocus && _albumSug.isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _field(
+          _album,
+          'Album',
+          required: true,
+          focus: _albumFocus,
+          hint: _loadingAlbums
+              ? 'Lade Alben …'
+              : _albums.isNotEmpty
+                  ? '${_albums.length} Alben gefunden'
+                  : null,
+          suffix: _loadingAlbums
+              ? const Padding(
+                  padding: EdgeInsets.all(14),
+                  child: SizedBox(
+                      width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                )
+              : null,
         ),
-      ),
+        if (show)
+          TextFieldTapRegion(
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              constraints: const BoxConstraints(maxHeight: 320),
+              decoration: BoxDecoration(
+                color: const Color(0xFF262626),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: ListView(
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
+                children: [
+                  for (final a in _albumSug)
+                    ListTile(
+                      leading: _thumb(a.thumb),
+                      title: Text(a.album),
+                      subtitle: a.year != null ? Text('${a.year}') : null,
+                      onTap: () => _pickAlbum(a),
+                    ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 

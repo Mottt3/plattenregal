@@ -55,6 +55,22 @@ class _HomeScreenState extends State<HomeScreen> {
 
         return Scaffold(
           appBar: AppBar(
+            actions: [
+              IconButton(
+                tooltip: 'Info',
+                icon: const Icon(Icons.info_outline),
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (c) => AlertDialog(
+                    title: const Text(appName),
+                    content: const Text('Version $buildNumber'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK')),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
