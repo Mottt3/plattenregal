@@ -47,6 +47,12 @@ class RecordCard extends StatelessWidget {
         color: Colors.transparent,
         child: Container(
           height: cardHeight,
+          foregroundDecoration: hint
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: const Color(0xFFC9A45C), width: 1.2),
+                )
+              : null,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             boxShadow: const [

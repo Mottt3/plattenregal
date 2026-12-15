@@ -11,22 +11,27 @@ Future<void> main() async {
   runApp(const PlattenApp());
 }
 
+const gold = Color(0xFFC9A45C);
+const ink = Color(0xFFF3EDE2);
+
 class PlattenApp extends StatelessWidget {
   const PlattenApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // Weinrot als Akzentfarbe, passend zum App-Icon.
+    // Schwarz und Gold, passend zum App-Icon.
     final scheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF8E1B2A),
+      seedColor: gold,
       brightness: Brightness.dark,
     ).copyWith(
-      primary: const Color(0xFFB0283A),
-      onPrimary: Colors.white,
-      primaryContainer: const Color(0xFF5C1420),
-      onPrimaryContainer: const Color(0xFFFFDADC),
-      secondaryContainer: const Color(0xFF4A1A21),
-      onSecondaryContainer: const Color(0xFFFFDADC),
+      primary: gold,
+      onPrimary: const Color(0xFF1A140A),
+      primaryContainer: const Color(0xFF3A2E17),
+      onPrimaryContainer: const Color(0xFFF3E3BF),
+      secondaryContainer: const Color(0xFF2E2614),
+      onSecondaryContainer: const Color(0xFFF3E3BF),
+      surface: const Color(0xFF141414),
+      onSurface: ink,
     );
     return MaterialApp(
       title: appName,
@@ -41,10 +46,26 @@ class PlattenApp extends StatelessWidget {
       theme: ThemeData(
         colorScheme: scheme,
         useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFF111111),
+        scaffoldBackgroundColor: const Color(0xFF0B0B0B),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF111111),
+          backgroundColor: Color(0xFF0B0B0B),
           surfaceTintColor: Colors.transparent,
+          foregroundColor: ink,
+          iconTheme: IconThemeData(color: gold),
+          actionsIconTheme: IconThemeData(color: gold),
+        ),
+        floatingActionButtonTheme: const FloatingActionButtonThemeData(
+          backgroundColor: gold,
+          foregroundColor: Color(0xFF1A140A),
+        ),
+        navigationBarTheme: NavigationBarThemeData(
+          backgroundColor: const Color(0xFF141414),
+          indicatorColor: gold.withAlpha(50),
+          iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(
+              color: s.contains(WidgetState.selected) ? gold : const Color(0xFF8C8577))),
+          labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
+              fontSize: 12,
+              color: s.contains(WidgetState.selected) ? gold : const Color(0xFF8C8577))),
         ),
       ),
       home: const HomeScreen(),

@@ -305,12 +305,21 @@ class _HomeScreenState extends State<HomeScreen> {
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        _tab == 0 ? appName : 'Wunschliste',
-                        style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1),
-                      ),
+                      _tab == 0
+                          ? Text.rich(
+                              TextSpan(children: [
+                                TextSpan(text: appName.replaceAll('.', '')),
+                                TextSpan(
+                                  text: '.',
+                                  style: TextStyle(color: Theme.of(context).colorScheme.primary),
+                                ),
+                              ]),
+                              style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: 2),
+                            )
+                          : const Text('Wunschliste',
+                              style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1)),
                       Text(countText,
-                          style: const TextStyle(fontSize: 13, color: Colors.white60)),
+                          style: const TextStyle(fontSize: 13, color: Color(0xFF8C8577))),
                     ],
                   ),
             actions: [
