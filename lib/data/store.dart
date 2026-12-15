@@ -7,6 +7,15 @@ import 'package:path_provider/path_provider.dart';
 
 import '../models/platte.dart';
 
+enum SortMode { artist, album, year, added }
+
+const sortLabels = {
+  SortMode.artist: 'Interpret (A–Z)',
+  SortMode.album: 'Album (A–Z)',
+  SortMode.year: 'Erscheinungsjahr',
+  SortMode.added: 'Zuletzt erworben',
+};
+
 /// Die eine Datenquelle der App. Alles wird lokal auf dem Handy gespeichert.
 final store = PlattenStore();
 
@@ -14,6 +23,7 @@ class PlattenStore extends ChangeNotifier {
   final List<Platte> _all = [];
   late Directory _dir;
   bool welcomeShown = false;
+  SortMode sortMode = SortMode.artist;
 
   File get _dataFile => File('${_dir.path}/platten.json');
   File get _settingsFile => File('${_dir.path}/einstellungen.json');
@@ -36,6 +46,10 @@ class PlattenStore extends ChangeNotifier {
       if (await _settingsFile.exists()) {
         final s = jsonDecode(await _settingsFile.readAsString()) as Map;
         welcomeShown = (s['welcomeShown'] ?? false) as bool;
+        sortMode = SortMode.values.firstWhere(
+          (m) => m.name == s['sort'],
+          orElse: () => SortMode.artist,
+        );
       }
     } catch (_) {}
     notifyListeners();
@@ -64,14 +78,29 @@ class PlattenStore extends ChangeNotifier {
 
   List<Platte> _sorted(Iterable<Platte> list) {
     final l = list.toList();
+    int byArtist(Platte a, Platte b) => sortKey(a.artist).compareTo(sortKey(b.artist));
+    int byAlbum(Platte a, Platte b) => sortKey(a.album).compareTo(sortKey(b.album));
+    int byYear(Platte a, Platte b) => (a.year ?? 9999).compareTo(b.year ?? 9999);
     l.sort((a, b) {
-      final c = sortKey(a.artist).compareTo(sortKey(b.artist));
-      if (c != 0) return c;
-      final ya = a.year ?? 9999, yb = b.year ?? 9999;
-      if (ya != yb) return ya.compareTo(yb);
-      return a.album.toLowerCase().compareTo(b.album.toLowerCase());
+      final order = switch (sortMode) {
+        SortMode.artist => [byArtist, byYear, byAlbum],
+        SortMode.album => [byAlbum, byArtist],
+        SortMode.year => [byYear, byArtist, byAlbum],
+        SortMode.added => [(Platte x, Platte y) => y.added.compareTo(x.added)],
+      };
+      for (final f in order) {
+        final c = f(a, b);
+        if (c != 0) return c;
+      }
+      return 0;
     });
     return l;
+  }
+
+  Future<void> setSort(SortMode m) async {
+    sortMode = m;
+    notifyListeners();
+    await _saveSettings();
   }
 
   /// Sucht eine Platte, die es schon gibt (gleicher Barcode oder
@@ -121,7 +150,12 @@ class PlattenStore extends ChangeNotifier {
 
   Future<void> markWelcomeShown() async {
     welcomeShown = true;
-    await _settingsFile.writeAsString(jsonEncode({'welcomeShown': true}));
+    await _saveSettings();
+  }
+
+  Future<void> _saveSettings() async {
+    await _settingsFile.writeAsString(
+        jsonEncode({'welcomeShown': welcomeShown, 'sort': sortMode.name}));
   }
 
   /// Kopiert ein aufgenommenes Foto dauerhaft in den App-Speicher.

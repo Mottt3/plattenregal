@@ -33,6 +33,14 @@ jobs:
           sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.CAMERA"/>\n    <application#' $M
           cat $M | head -8
 
+      - name: Feste Signatur einrichten
+        env:
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: |
+          if [ -z "$KEYSTORE_PASS" ]; then echo "::warning::KEYSTORE_PASS fehlt - es wird eine Testsignatur verwendet"; exit 0; fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -in signing/upload.jks.enc -out android/app/upload.jks -pass env:KEYSTORE_PASS
+          python3 signing/apply_signing.py
+
       - name: Abhängigkeiten laden
         run: flutter pub get
 
@@ -42,6 +50,7 @@ jobs:
       - name: APK bauen
         env:
           DISCOGS_TOKEN: ${{ secrets.DISCOGS_TOKEN }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
         run: |
           if [ -z "$DISCOGS_TOKEN" ]; then echo "::warning::DISCOGS_TOKEN fehlt"; fi
           flutter build apk --release --dart-define=DISCOGS_TOKEN="$DISCOGS_TOKEN" --dart-define=BUILD=${{ github.run_number }}

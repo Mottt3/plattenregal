@@ -56,6 +56,20 @@ class _HomeScreenState extends State<HomeScreen> {
         return Scaffold(
           appBar: AppBar(
             actions: [
+              PopupMenuButton<SortMode>(
+                tooltip: 'Sortieren',
+                icon: const Icon(Icons.sort),
+                initialValue: store.sortMode,
+                onSelected: store.setSort,
+                itemBuilder: (c) => [
+                  for (final m in SortMode.values)
+                    CheckedPopupMenuItem<SortMode>(
+                      value: m,
+                      checked: store.sortMode == m,
+                      child: Text(sortLabels[m]!),
+                    ),
+                ],
+              ),
               IconButton(
                 tooltip: 'Info',
                 icon: const Icon(Icons.info_outline),
