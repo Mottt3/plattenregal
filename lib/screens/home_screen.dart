@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:sensors_plus/sensors_plus.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../config.dart';
 import '../data/store.dart';
@@ -35,6 +37,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final _rnd = Random();
 
   bool _onlyFav = false;
+  bool _backupBannerHidden = false;
 
   int get _filterCount =>
       _genres.length + _decades.length + _labels.length + (_onlyFav ? 1 : 0);
@@ -173,6 +176,122 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     _randomOpen = false;
+  }
+
+  // ---------------------------------------------------------------- Backup
+
+  void _busy(String text) {
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(
+            children: [
+              const SizedBox(width: 28, height: 28, child: CircularProgressIndicator()),
+              const SizedBox(width: 20),
+              Expanded(child: Text(text)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _toast(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _backup() async {
+    _busy('Backup wird erstellt …');
+    File file;
+    try {
+      file = await store.createBackup();
+    } catch (e) {
+      if (mounted) Navigator.of(context).pop();
+      _toast('Backup fehlgeschlagen: $e');
+      return;
+    }
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    final res = await SharePlus.instance.share(ShareParams(
+      files: [XFile(file.path, mimeType: 'application/zip')],
+      subject: 'MROSEK Backup',
+      text: 'Backup meiner Plattensammlung',
+    ));
+    if (res.status != ShareResultStatus.dismissed) {
+      await store.markBackupDone();
+      if (mounted) _toast('Backup erstellt. Am besten in Google Drive aufbewahren.');
+    }
+  }
+
+  Future<void> _restore() async {
+    final picked = await FilePicker.platform.pickFiles(type: FileType.any);
+    final path = picked?.files.single.path;
+    if (path == null || !mounted) return;
+
+    final replace = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Backup einspielen'),
+        content: const Text('Soll die aktuelle Sammlung ersetzt werden, oder sollen die Platten '
+            'aus dem Backup dazukommen? Doppelte werden beim Zusammenführen übersprungen.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Abbrechen')),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Ersetzen')),
+          FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('Zusammenführen')),
+        ],
+      ),
+    );
+    if (replace == null || !mounted) return;
+    _busy('Backup wird eingespielt …');
+    try {
+      final n = await store.restoreBackup(path, replace: replace);
+      if (mounted) Navigator.of(context).pop();
+      _toast(n == 1 ? '1 Platte übernommen.' : '$n Platten übernommen.');
+    } on FormatException catch (e) {
+      if (mounted) Navigator.of(context).pop();
+      _toast(e.message);
+    } catch (e) {
+      if (mounted) Navigator.of(context).pop();
+      _toast('Einspielen fehlgeschlagen: $e');
+    }
+  }
+
+  Widget? _backupBanner() {
+    if (_tab != 0 || _backupBannerHidden || store.sammlung.length < 5) return null;
+    final last = store.lastBackup;
+    final days = last == null ? null : DateTime.now().difference(last).inDays;
+    if (days != null && days < 30) return null;
+    final gold = Theme.of(context).colorScheme.primary;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF161616),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: gold.withAlpha(120)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_upload_outlined, color: gold),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              days == null
+                  ? 'Noch kein Backup. Sichere deine Sammlung in Google Drive.'
+                  : 'Letztes Backup vor $days Tagen.',
+              style: const TextStyle(fontSize: 14),
+            ),
+          ),
+          TextButton(
+            onPressed: () => setState(() => _backupBannerHidden = true),
+            child: const Text('Später'),
+          ),
+          FilledButton(onPressed: _backup, child: const Text('Sichern')),
+        ],
+      ),
+    );
   }
 
   static const _months = [
@@ -389,6 +508,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 onSelected: (v) {
                   if (v is SortMode) {
                     store.setSort(v);
+                  } else if (v == 'backup') {
+                    _backup();
+                  } else if (v == 'restore') {
+                    _restore();
                   } else if (v == 'info') {
                     showDialog<void>(
                       context: context,
@@ -414,12 +537,18 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Text(sortLabels[m]!),
                     ),
                   const PopupMenuDivider(),
+                  const PopupMenuItem<Object>(value: 'backup', child: Text('Backup erstellen')),
+                  const PopupMenuItem<Object>(value: 'restore', child: Text('Backup einspielen')),
+                  const PopupMenuDivider(),
                   const PopupMenuItem<Object>(value: 'info', child: Text('Info & Version')),
                 ],
               ),
             ],
           ),
-          body: IndexedStack(
+          body: Column(
+            children: [
+              if (_backupBanner() case final banner?) banner,
+              Expanded(child: IndexedStack(
             index: _tab,
             children: [
               WalletView(
@@ -437,6 +566,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     : 'Die Wunschliste ist leer.\nWelche Platte fehlt noch?',
               ),
               const StatsScreen(),
+            ],
+          )),
             ],
           ),
           floatingActionButton: _tab == 2 ? null : FloatingActionButton.extended(

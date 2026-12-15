@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive_io.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
@@ -24,6 +25,7 @@ class PlattenStore extends ChangeNotifier {
   final List<Platte> _all = [];
   late Directory _dir;
   bool welcomeShown = false;
+  DateTime? lastBackup;
   SortMode sortMode = SortMode.artist;
 
   File get _dataFile => File('${_dir.path}/platten.json');
@@ -47,6 +49,7 @@ class PlattenStore extends ChangeNotifier {
       if (await _settingsFile.exists()) {
         final s = jsonDecode(await _settingsFile.readAsString()) as Map;
         welcomeShown = (s['welcomeShown'] ?? false) as bool;
+        lastBackup = DateTime.tryParse((s['lastBackup'] ?? '') as String);
         sortMode = SortMode.values.firstWhere(
           (m) => m.name == s['sort'],
           orElse: () => SortMode.artist,
@@ -175,7 +178,11 @@ class PlattenStore extends ChangeNotifier {
 
   Future<void> _saveSettings() async {
     await _settingsFile.writeAsString(
-        jsonEncode({'welcomeShown': welcomeShown, 'sort': sortMode.name}));
+        jsonEncode({
+      'welcomeShown': welcomeShown,
+      'sort': sortMode.name,
+      'lastBackup': lastBackup?.toIso8601String(),
+    }));
   }
 
   /// Kopiert ein aufgenommenes Foto dauerhaft in den App-Speicher.
@@ -192,6 +199,117 @@ class PlattenStore extends ChangeNotifier {
       final f = File(path);
       if (await f.exists()) await f.delete();
     } catch (_) {}
+  }
+
+  // ---------------------------------------------------------------- Backup
+
+  /// Packt Sammlung, Wunschliste und Fotos in eine ZIP-Datei.
+  Future<File> createBackup() async {
+    final tmp = await getTemporaryDirectory();
+    final d = DateTime.now();
+    final name = 'MROSEK-Backup-${d.year}-${d.month.toString().padLeft(2, '0')}-'
+        '${d.day.toString().padLeft(2, '0')}.zip';
+    final zipPath = '${tmp.path}/$name';
+    final old = File(zipPath);
+    if (await old.exists()) await old.delete();
+
+    final entries = <Map<String, dynamic>>[];
+    final images = <File>[];
+    for (final p in _all) {
+      final j = p.toJson();
+      for (final key in ['frontPath', 'backPath']) {
+        final path = j[key] as String?;
+        if (path != null && File(path).existsSync()) {
+          final f = File(path);
+          images.add(f);
+          j[key] = 'bilder/${f.uri.pathSegments.last}';
+        } else {
+          j[key] = null;
+        }
+      }
+      entries.add(j);
+    }
+    final meta = File('${tmp.path}/backup.json');
+    await meta.writeAsString(jsonEncode({
+      'app': 'MROSEK',
+      'version': 1,
+      'created': d.toIso8601String(),
+      'platten': entries,
+    }));
+
+    final enc = ZipFileEncoder();
+    enc.create(zipPath);
+    await enc.addFile(meta, 'backup.json');
+    for (final f in images) {
+      await enc.addFile(f, 'bilder/${f.uri.pathSegments.last}');
+    }
+    await enc.close();
+    return File(zipPath);
+  }
+
+  Future<void> markBackupDone() async {
+    lastBackup = DateTime.now();
+    notifyListeners();
+    await _saveSettings();
+  }
+
+  /// Spielt ein Backup ein. [replace]: vorhandene Sammlung ersetzen,
+  /// sonst zusammenführen (Doppelte werden übersprungen).
+  /// Gibt die Zahl der übernommenen Platten zurück.
+  Future<int> restoreBackup(String zipPath, {required bool replace}) async {
+    final tmp = await getTemporaryDirectory();
+    final out = Directory('${tmp.path}/restore_${DateTime.now().millisecondsSinceEpoch}');
+    await out.create(recursive: true);
+    try {
+      await extractFileToDisk(zipPath, out.path);
+      final meta = File('${out.path}/backup.json');
+      if (!await meta.exists()) {
+        throw const FormatException('Das ist kein MROSEK-Backup.');
+      }
+      final data = jsonDecode(await meta.readAsString()) as Map<String, dynamic>;
+      final list = ((data['platten'] as List?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .toList();
+
+      if (replace) {
+        for (final p in [..._all]) {
+          await deleteImage(p.frontPath);
+          await deleteImage(p.backPath);
+        }
+        _all.clear();
+      }
+
+      var count = 0;
+      for (final j in list) {
+        final p = Platte.fromJson(j);
+        if (!replace &&
+            (byId(p.id) != null ||
+                findDuplicate(id: p.id, barcode: p.barcode, artist: p.artist, album: p.album) !=
+                    null)) {
+          continue;
+        }
+        Future<String?> img(String? rel) async {
+          if (rel == null) return null;
+          final src = File('${out.path}/$rel');
+          if (!await src.exists()) return null;
+          final target = '${_imageDir.path}/${src.uri.pathSegments.last}';
+          await src.copy(target);
+          return target;
+        }
+
+        p.frontPath = await img(j['frontPath'] as String?);
+        p.backPath = await img(j['backPath'] as String?);
+        _all.add(p);
+        count++;
+      }
+      notifyListeners();
+      await _save();
+      return count;
+    } finally {
+      try {
+        await out.delete(recursive: true);
+      } catch (_) {}
+    }
   }
 
   Future<void> _save() async {
