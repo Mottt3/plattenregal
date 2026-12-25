@@ -444,6 +444,17 @@ class _EditScreenState extends State<EditScreen> {
       backPath: back,
       wish: old?.wish ?? widget.wish,
       favorite: old?.favorite ?? false,
+      // Wert bleibt, solange Pressung und Zustand gleich sind.
+      marketValue: old != null && old.discogsId == _discogsId && old.condMedia == _condMedia
+          ? old.marketValue
+          : null,
+      marketChecked: old != null && old.discogsId == _discogsId && old.condMedia == _condMedia
+          ? old.marketChecked
+          : null,
+      marketSource: old != null && old.discogsId == _discogsId && old.condMedia == _condMedia
+          ? old.marketSource
+          : '',
+      marketCurrency: old?.marketCurrency ?? 'EUR',
       added: _bought,
     );
     await store.upsert(p);

@@ -293,6 +293,53 @@ Future<List<DiscogsTreffer>> pressungen(DiscogsAlbum a) async {
   }).toList();
 }
 
+const _gradeNames = {
+  'Mint (M)': 'M',
+  'Near Mint (NM or M-)': 'NM',
+  'Very Good Plus (VG+)': 'VG+',
+  'Very Good (VG)': 'VG',
+  'Good Plus (G+)': 'G+',
+  'Good (G)': 'G',
+  'Fair (F)': 'F',
+  'Poor (P)': 'P',
+};
+
+/// Ergebnis einer Bewertung: Wert, Währung und Quelle.
+class Bewertung {
+  Bewertung(this.value, this.currency, this.source);
+  final double? value;
+  final String currency;
+
+  /// 'cond:NM' = Discogs-Preisvorschlag für diesen Zustand, 'lowest' = günstigstes Angebot
+  final String source;
+}
+
+/// Discogs-Preisvorschläge je Zustand (M, NM, VG+ …).
+Future<Map<String, (double, String)>> preisvorschlaege(int releaseId) async {
+  final data = await _get('/marketplace/price_suggestions/$releaseId', {});
+  final out = <String, (double, String)>{};
+  data.forEach((k, v) {
+    final code = _gradeNames[k];
+    if (code != null && v is Map && v['value'] is num) {
+      out[code] = ((v['value'] as num).toDouble(), '${v['currency'] ?? 'EUR'}');
+    }
+  });
+  return out;
+}
+
+/// Wert passend zum Zustand; ersatzweise das günstigste Angebot.
+Future<Bewertung> bewerte(int releaseId, String condition) async {
+  final grade = condition.isEmpty ? 'NM' : condition;
+  try {
+    final s = await preisvorschlaege(releaseId);
+    final hit = s[grade];
+    if (hit != null) return Bewertung(hit.$1, hit.$2, 'cond:$grade');
+  } on DiscogsException catch (e) {
+    if (e.message.contains('Zu viele')) rethrow;
+  }
+  return Bewertung(await marktwert(releaseId), 'EUR', 'lowest');
+}
+
 /// Günstigstes aktuelles Angebot einer Pressung in Euro (null = keins).
 Future<double?> marktwert(int releaseId) async {
   final data = await _get('/marketplace/stats/$releaseId', {'curr_abbr': 'EUR'});
@@ -329,4 +376,11 @@ Future<String?> ladeCover(String url) async {
   } catch (_) {
     return null;
   }
+}
+
+/// Für den Store: Bewertung als Record.
+Future<({double? value, String currency, String source})> bewerteRecord(
+    int releaseId, String condition) async {
+  final b = await bewerte(releaseId, condition);
+  return (value: b.value, currency: b.currency, source: b.source);
 }

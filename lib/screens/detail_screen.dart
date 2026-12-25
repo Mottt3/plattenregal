@@ -381,7 +381,7 @@ class _MarketValueState extends State<_MarketValue> {
       _error = null;
     });
     try {
-      await store.refreshMarketValue(widget.platte, marktwert);
+      await store.refreshMarketValue(widget.platte, bewerteRecord);
     } on DiscogsException catch (e) {
       _error = e.message;
     } catch (_) {
@@ -400,7 +400,7 @@ class _MarketValueState extends State<_MarketValue> {
     } else if (_error != null) {
       text = _error!;
     } else if (p.marketValue != null) {
-      text = 'ab ${formatPrice(p.marketValue!)}';
+      text = p.marketSource == 'lowest' ? 'ab ${p.marketValueText}' : 'ca. ${p.marketValueText}';
     } else if (p.marketChecked != null) {
       text = 'Gerade kein Angebot auf Discogs';
     } else {
@@ -421,7 +421,11 @@ class _MarketValueState extends State<_MarketValue> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Marktwert (Discogs)', style: TextStyle(color: Colors.white54, fontSize: 13)),
+                Text(
+                    p.marketSource.startsWith('cond:')
+                        ? 'Marktwert bei Zustand ${p.marketSource.substring(5)}'
+                        : 'Marktwert (Discogs)',
+                    style: const TextStyle(color: Colors.white54, fontSize: 13)),
                 const SizedBox(height: 2),
                 Text(text,
                     style: TextStyle(
@@ -429,7 +433,9 @@ class _MarketValueState extends State<_MarketValue> {
                         fontWeight: FontWeight.w700,
                         color: p.marketValue != null && !_loading ? gold : null)),
                 if (p.marketChecked != null && !_loading)
-                  Text('Stand ${formatDate(p.marketChecked!)} · günstigstes Angebot',
+                  Text(
+                      'Stand ${formatDate(p.marketChecked!)} · '
+                      '${p.marketSource == 'lowest' ? 'günstigstes Angebot (Zustand unbekannt)' : 'Discogs-Preisvorschlag'}',
                       style: const TextStyle(color: Colors.white38, fontSize: 12)),
               ],
             ),

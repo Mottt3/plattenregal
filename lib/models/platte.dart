@@ -23,6 +23,8 @@ class Platte {
     this.favorite = false,
     this.marketValue,
     this.marketChecked,
+    this.marketSource = '',
+    this.marketCurrency = 'EUR',
     DateTime? added,
   })  : added = added ?? DateTime.now(),
         tracks = tracks ?? [];
@@ -64,6 +66,10 @@ class Platte {
   /// Günstigstes aktuelles Angebot auf dem Discogs-Marktplatz (Euro)
   double? marketValue;
   DateTime? marketChecked;
+
+  /// 'cond:NM' = Preisvorschlag für den Zustand, 'lowest' = günstigstes Angebot
+  String marketSource;
+  String marketCurrency;
   DateTime added;
 
   Map<String, dynamic> toJson() => {
@@ -90,6 +96,8 @@ class Platte {
         'favorite': favorite,
         'marketValue': marketValue,
         'marketChecked': marketChecked?.toIso8601String(),
+        'marketSource': marketSource,
+        'marketCurrency': marketCurrency,
         'added': added.toIso8601String(),
       };
 
@@ -119,6 +127,8 @@ class Platte {
         favorite: (j['favorite'] ?? false) as bool,
         marketValue: (j['marketValue'] as num?)?.toDouble(),
         marketChecked: DateTime.tryParse((j['marketChecked'] ?? '') as String),
+        marketSource: (j['marketSource'] ?? '') as String,
+        marketCurrency: (j['marketCurrency'] ?? 'EUR') as String,
         added: DateTime.tryParse((j['added'] ?? '') as String),
       );
 }
@@ -144,5 +154,13 @@ extension MarktwertInfo on Platte {
   bool get canHaveMarketValue => discogsId != null && !discogsMaster && !wish;
 
   bool get marketValueStale =>
-      marketChecked == null || DateTime.now().difference(marketChecked!).inDays >= 7;
+      marketChecked == null ||
+      marketSource.isEmpty ||
+      DateTime.now().difference(marketChecked!).inDays >= 7;
+
+  String get marketValueText => marketValue == null
+      ? '–'
+      : marketCurrency == 'EUR'
+          ? formatPrice(marketValue!)
+          : '${marketValue!.toStringAsFixed(2).replaceAll('.', ',')} $marketCurrency';
 }

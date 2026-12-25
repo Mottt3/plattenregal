@@ -41,7 +41,7 @@ class _StatsScreenState extends State<StatsScreen> {
     for (final p in todo) {
       if (_cancel || !mounted) break;
       try {
-        await store.refreshMarketValue(p, marktwert);
+        await store.refreshMarketValue(p, bewerteRecord);
       } on DiscogsException catch (e) {
         error = e.message;
         if (e.message.contains('Zu viele')) {
@@ -163,14 +163,15 @@ class _StatsScreenState extends State<StatsScreen> {
               const Padding(
                 padding: EdgeInsets.only(top: 6),
                 child: Text(
-                  'Marktwert = günstigstes aktuelles Angebot auf Discogs. Ein grober Richtwert.',
+                  'Marktwert = Discogs-Preisvorschlag für den eingetragenen Zustand der Platte, '
+                  'sonst das günstigste Angebot. Ein Richtwert.',
                   style: TextStyle(color: Colors.white38, fontSize: 12),
                 ),
               ),
               if (mostValuable.isNotEmpty)
                 _Section('Wertvollste Platten', [
                   for (final p in mostValuable.take(3))
-                    _Line('${p.artist} – ${p.album}', formatPrice(p.marketValue!), gold: gold),
+                    _Line('${p.artist} – ${p.album}', p.marketValueText, gold: gold),
                 ]),
               _Section('Top-Interpreten', _bars(artists, gold, 5)),
               if (genres.isNotEmpty) _Section('Genres', _bars(genres, gold, 6)),
