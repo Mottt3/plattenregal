@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../data/store.dart';
 import '../models/platte.dart';
 import '../services/discogs.dart';
+import 'detail_screen.dart';
+import 'value_list_screen.dart';
 
 /// Statistiken und Wert der Sammlung.
 class StatsScreen extends StatefulWidget {
@@ -169,22 +171,36 @@ class _StatsScreenState extends State<StatsScreen> {
                 ),
               ),
               if (mostValuable.isNotEmpty)
-                _Section('Wertvollste Platten', [
-                  for (final p in mostValuable.take(3))
-                    _Line('${p.artist} – ${p.album}', p.marketValueText, gold: gold),
-                ]),
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ValueListScreen()),
+                  ),
+                  child: _Section('Wertvollste Platten', [
+                    for (final p in mostValuable.take(3))
+                      _Line('${p.artist} – ${p.album}', p.marketValueText, gold: gold),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text('Alle Platten nach Wert',
+                                style: TextStyle(color: gold, fontWeight: FontWeight.w600)),
+                          ),
+                          Icon(Icons.chevron_right, color: gold),
+                        ],
+                      ),
+                    ),
+                  ]),
+                ),
               _Section('Top-Interpreten', _bars(artists, gold, 5)),
               if (genres.isNotEmpty) _Section('Genres', _bars(genres, gold, 6)),
               if (decades.isNotEmpty)
                 _Section('Jahrzehnte', _bars(decades, gold, 12, sortByKey: true)),
               if (years.isNotEmpty)
-                _Section('Älteste und neueste', [
-                  _Line('${years.first.artist} – ${years.first.album}', '${years.first.year}',
-                      gold: gold),
-                  if (years.length > 1)
-                    _Line('${years.last.artist} – ${years.last.album}', '${years.last.year}',
-                        gold: gold),
-                ]),
+                _Section('Älteste Platte', [_yearLine(context, years.first, gold)]),
+              if (years.length > 1)
+                _Section('Neueste Platte', [_yearLine(context, years.last, gold)]),
               _Section('Neu im Regal (12 Monate)', _bars(monthly, gold, 12, keepOrder: true)),
             ],
           ),
@@ -192,6 +208,13 @@ class _StatsScreenState extends State<StatsScreen> {
       },
     );
   }
+
+  Widget _yearLine(BuildContext context, Platte p, Color gold) => InkWell(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => DetailScreen(id: p.id)),
+        ),
+        child: _Line('${p.artist} – ${p.album}', '${p.year}', gold: gold),
+      );
 
   List<Widget> _bars(Map<String, int> m, Color gold, int max,
       {bool sortByKey = false, bool keepOrder = false}) {
