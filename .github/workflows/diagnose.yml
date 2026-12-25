@@ -11,8 +11,18 @@ jobs:
       - env:
           T: ${{ secrets.DISCOGS_TOKEN }}
         run: |
-          for p in "marketplace/price_suggestions/249504" "marketplace/price_suggestions/1362175" "marketplace/stats/249504?curr_abbr=EUR"; do
-            echo "== $p"
-            curl -s -m 20 -w "\nHTTP %{http_code}\n" -A "Plattenregal/0.8 +https://github.com/Mottt3/plattenregal" -H "Authorization: Discogs token=$T" "https://api.discogs.com/$p" | head -c 900
-            echo
-          done
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.error
+          def get(p):
+              r = urllib.request.Request("https://api.discogs.com/" + p, headers={"User-Agent": "Plattenregal/0.8", "Authorization": "Discogs token=" + os.environ["T"]})
+              try:
+                  with urllib.request.urlopen(r, timeout=20) as x: return x.status, json.load(x)
+              except urllib.error.HTTPError as e: return e.code, json.loads(e.read() or b"{}")
+          s, me = get("oauth/identity")
+          u = me.get("username", "")
+          print("== konto", s, u[:2] + "*" * max(0, len(u) - 3) + u[-1:], "laenge", len(u))
+          s, p = get("users/" + u)
+          print("== profil", s, "waehrung:", repr(p.get("curr_abbr")), "registriert:", str(p.get("registered"))[:10])
+          s, d = get("marketplace/price_suggestions/249504")
+          print("== vorschlag", s, json.dumps(d)[:600])
+          PY
