@@ -1,0 +1,18 @@
+name: Discogs-Diagnose
+on:
+  push:
+    branches: [diagnose]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          T: ${{ secrets.DISCOGS_TOKEN }}
+        run: |
+          for p in "marketplace/price_suggestions/249504" "marketplace/price_suggestions/1362175" "marketplace/stats/249504?curr_abbr=EUR"; do
+            echo "== $p"
+            curl -s -m 20 -w "\nHTTP %{http_code}\n" -A "Plattenregal/0.8 +https://github.com/Mottt3/plattenregal" -H "Authorization: Discogs token=$T" "https://api.discogs.com/$p" | head -c 900
+            echo
+          done
