@@ -112,6 +112,9 @@ class _StatsScreenState extends State<StatsScreen> {
               .length;
         }
 
+        // Monate ohne neue Platte weglassen.
+        monthly.removeWhere((_, n) => n == 0);
+
         return Scaffold(
           appBar: AppBar(title: const Text('Statistiken')),
           body: ListView(
@@ -202,7 +205,8 @@ class _StatsScreenState extends State<StatsScreen> {
                 _Section('Jahrzehnte', _bars(decades, gold, 12, sortByKey: true)),
               if (years.isNotEmpty)
                 _Section('Zeitreise', [_Zeitreise(oldest: years.first, newest: years.last)]),
-              _Section('Neu im Regal (12 Monate)', _bars(monthly, gold, 12, keepOrder: true)),
+              if (monthly.isNotEmpty)
+                _Section('Neu im Regal (12 Monate)', _bars(monthly, gold, 12, keepOrder: true)),
             ],
           ),
         );
