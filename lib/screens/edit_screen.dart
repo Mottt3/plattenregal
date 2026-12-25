@@ -151,7 +151,9 @@ class _EditScreenState extends State<EditScreen> {
     if (code == null || code.isEmpty || !mounted) return;
     setState(() {
       _searching = true;
-      _barcode = code;
+      // Nur echte Barcodes merken, keine Katalog- oder Matrixnummern.
+      final digits = code.replaceAll(RegExp(r'[\s-]'), '');
+      if (RegExp(r'^\d{8,14}$').hasMatch(digits)) _barcode = digits;
     });
     try {
       final hits = await sucheBarcode(code);
@@ -330,6 +332,8 @@ class _EditScreenState extends State<EditScreen> {
 
   /// Mehrere Pressungen zum selben Barcode: auswählen lassen.
   Future<DiscogsTreffer?> _choose(List<DiscogsTreffer> hits) {
+    // Verschiedene Alben in der Liste: Interpret und Titel mit anzeigen.
+    final mixed = hits.map((h) => '${h.artist}|${h.album}'.toLowerCase()).toSet().length > 1;
     return showModalBottomSheet<DiscogsTreffer>(
       context: context,
       isScrollControlled: true,
@@ -360,11 +364,15 @@ class _EditScreenState extends State<EditScreen> {
                           child: Text(h.year?.toString() ?? '?',
                               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                         ),
-                        title: Text([
-                          if (h.country.isNotEmpty) h.country,
-                          if (h.label.isNotEmpty) h.label,
-                        ].join(' · ')),
+                        title: Text(mixed
+                            ? '${h.artist} – ${h.album}'
+                            : [
+                                if (h.country.isNotEmpty) h.country,
+                                if (h.label.isNotEmpty) h.label,
+                              ].join(' · ')),
                         subtitle: Text([
+                          if (mixed && h.country.isNotEmpty) h.country,
+                          if (mixed && h.label.isNotEmpty) h.label,
                           if (h.catno.isNotEmpty) h.catno,
                           if (h.format.isNotEmpty) h.format,
                         ].join(' · ')),
@@ -891,7 +899,7 @@ class _ScanButton extends StatelessWidget {
                             fontWeight: FontWeight.w700,
                             color: scheme.onPrimaryContainer)),
                     const SizedBox(height: 2),
-                    Text('Oder Katalognummer – füllt alles automatisch aus',
+                    Text('Oder Katalog-/Matrixnummer – füllt alles automatisch aus',
                         style: TextStyle(fontSize: 13, color: scheme.onPrimaryContainer)),
                   ],
                 ),

@@ -136,26 +136,38 @@ DiscogsTreffer _trefferAusSuche(Map<String, dynamic> r) {
   );
 }
 
-/// Sucht Pressungen zu einem Barcode, ersatzweise zu einer Katalognummer.
+/// Kürzt eine Matrixnummer auf die Katalognummer am Anfang:
+/// "SHVL 804 A-2" -> "SHVL 804", "PB 41447 A2 UTOPIA MS" -> "PB 41447".
+/// Gibt null zurück, wenn nichts zu kürzen ist.
+String? matrixStamm(String code) {
+  final m = RegExp(r'^(.*?\d{2,})[\s.\-_/]*[A-D](?![A-Z]).*$', caseSensitive: false)
+      .firstMatch(code.trim());
+  final stamm = m?.group(1)?.trim();
+  return (stamm == null || stamm.length < 4) ? null : stamm;
+}
+
+/// Sucht Pressungen zu Barcode, Katalognummer oder Matrixnummer.
+/// Probiert mehrere Wege, der genaueste zuerst.
 Future<List<DiscogsTreffer>> sucheBarcode(String code) async {
-  final digits = code.replaceAll(RegExp(r'[\s-]'), '');
-  var list = <Map<String, dynamic>>[];
-  if (RegExp(r'^\d{8,14}$').hasMatch(digits)) {
-    list = _results(
-        await _get('/database/search', {'barcode': digits, 'type': 'release', 'per_page': '25'}),
-        'results');
+  final text = code.trim().replaceAll(RegExp(r'\s+'), ' ');
+  final digits = text.replaceAll(RegExp(r'[\s-]'), '');
+  final stamm = matrixStamm(text);
+  final versuche = <Map<String, String>>[
+    if (RegExp(r'^\d{8,14}$').hasMatch(digits)) {'barcode': digits},
+    {'catno': text, 'format': 'Vinyl'},
+    // Discogs führt Matrixnummern im selben Feld wie Barcodes.
+    {'barcode': text, 'format': 'Vinyl'},
+    if (stamm != null) {'catno': stamm, 'format': 'Vinyl'},
+    if (stamm != null) {'barcode': stamm, 'format': 'Vinyl'},
+    {'catno': text},
+    {'q': text, 'format': 'Vinyl'},
+  ];
+  for (final v in versuche) {
+    final list = _results(
+        await _get('/database/search', {...v, 'type': 'release', 'per_page': '50'}), 'results');
+    if (list.isNotEmpty) return list.map(_trefferAusSuche).toList();
   }
-  if (list.isEmpty) {
-    list = _results(
-        await _get('/database/search', {
-          'catno': code.trim(),
-          'type': 'release',
-          'format': 'Vinyl',
-          'per_page': '25',
-        }),
-        'results');
-  }
-  return list.map(_trefferAusSuche).toList();
+  return const [];
 }
 
 /// Vorschläge für den Interpreten.

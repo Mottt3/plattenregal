@@ -70,12 +70,16 @@ class _ScannerScreenState extends State<ScannerScreen> {
     final code = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Barcode oder Katalognummer'),
+        title: const Text('Nummer eintippen'),
         content: TextField(
           controller: c,
           autofocus: true,
           textCapitalization: TextCapitalization.characters,
-          decoration: const InputDecoration(hintText: 'z. B. 093624747528 oder SHVL 804'),
+          decoration: const InputDecoration(
+            hintText: 'z. B. SHVL 804',
+            helperText: 'Barcode, Katalognummer (Etikett oder Hülle) oder Matrixnummer (Auslaufrille)',
+            helperMaxLines: 3,
+          ),
           onSubmitted: (v) => Navigator.pop(ctx, v),
         ),
         actions: [
