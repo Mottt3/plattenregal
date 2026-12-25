@@ -11,6 +11,7 @@ import '../config.dart';
 import '../data/store.dart';
 import '../models/platte.dart';
 import '../widgets/wallet_view.dart';
+import '../services/discogs.dart' show pruefeZugang;
 import 'detail_screen.dart';
 import 'edit_screen.dart';
 import 'stats_screen.dart';
@@ -256,6 +257,42 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) Navigator.of(context).pop();
       _toast('Einspielen fehlgeschlagen: $e');
     }
+  }
+
+  // ---------------------------------------------------------- Discogs-Zugang
+
+  Future<void> _discogsZugang() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => const _ZugangDialog(),
+    );
+    if (ok == true && mounted) _toast('Discogs ist verbunden.');
+  }
+
+  Widget? _zugangBanner() {
+    if (_tab == 2 || store.hasDiscogs) return null;
+    final gold = Theme.of(context).colorScheme.primary;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF161616),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: gold.withAlpha(120)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.key_outlined, color: gold),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Text('Einmal den Discogs-Code eintragen, dann laufen Scanner, Suche und Marktwert.',
+                style: TextStyle(fontSize: 14)),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(onPressed: _discogsZugang, child: const Text('Eintragen')),
+        ],
+      ),
+    );
   }
 
   Widget? _backupBanner() {
@@ -512,6 +549,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     _backup();
                   } else if (v == 'restore') {
                     _restore();
+                  } else if (v == 'discogs') {
+                    _discogsZugang();
                   } else if (v == 'info') {
                     showDialog<void>(
                       context: context,
@@ -540,6 +579,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   const PopupMenuItem<Object>(value: 'backup', child: Text('Backup erstellen')),
                   const PopupMenuItem<Object>(value: 'restore', child: Text('Backup einspielen')),
                   const PopupMenuDivider(),
+                  const PopupMenuItem<Object>(value: 'discogs', child: Text('Discogs-Zugang')),
                   const PopupMenuItem<Object>(value: 'info', child: Text('Info & Version')),
                 ],
               ),
@@ -547,6 +587,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           body: Column(
             children: [
+              if (_zugangBanner() case final banner?) banner,
               if (_backupBanner() case final banner?) banner,
               Expanded(child: IndexedStack(
             index: _tab,
@@ -603,6 +644,94 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Discogs-Code einfügen, prüfen und speichern.
+class _ZugangDialog extends StatefulWidget {
+  const _ZugangDialog();
+
+  @override
+  State<_ZugangDialog> createState() => _ZugangDialogState();
+}
+
+class _ZugangDialogState extends State<_ZugangDialog> {
+  final _code = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final code = _code.text.replaceAll(RegExp(r'\s'), '');
+    if (code.isEmpty) {
+      setState(() => _error = 'Bitte den Code einfügen.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final problem = await pruefeZugang(code);
+    if (!mounted) return;
+    if (problem != null) {
+      setState(() {
+        _busy = false;
+        _error = problem;
+      });
+      return;
+    }
+    await store.setDiscogsToken(code);
+    if (mounted) Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Discogs-Zugang'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(store.hasDiscogs
+                ? 'Discogs ist verbunden. Hier kannst du einen neuen Code eintragen.'
+                : 'Feld gedrückt halten, „Einfügen“ wählen und speichern. Das ist nur einmal nötig.'),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _code,
+              enabled: !_busy,
+              autocorrect: false,
+              enableSuggestions: false,
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              },
+              onSubmitted: (_) => _save(),
+              decoration: InputDecoration(
+                labelText: 'Code',
+                errorText: _error,
+                errorMaxLines: 3,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Abbrechen'),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _save,
+          child: Text(_busy ? 'Prüfe …' : 'Speichern'),
+        ),
+      ],
     );
   }
 }

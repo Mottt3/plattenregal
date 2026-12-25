@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../models/platte.dart';
+import '../services/discogs.dart' as discogs;
 
 enum SortMode { artist, album, year, added, favorites }
 
@@ -52,6 +53,7 @@ class PlattenStore extends ChangeNotifier {
         welcomeShown = (s['welcomeShown'] ?? false) as bool;
         lastBackup = DateTime.tryParse((s['lastBackup'] ?? '') as String);
         _nmDone = (s['nmDone'] ?? false) as bool;
+        discogs.discogsToken = (s['discogsToken'] ?? '') as String;
         sortMode = SortMode.values.firstWhere(
           (m) => m.name == s['sort'],
           orElse: () => SortMode.artist,
@@ -201,6 +203,15 @@ class PlattenStore extends ChangeNotifier {
     await _saveSettings();
   }
 
+  bool get hasDiscogs => discogs.discogsToken.isNotEmpty;
+
+  /// Der Code bleibt auf dem Handy und kommt bewusst nicht ins Backup.
+  Future<void> setDiscogsToken(String token) async {
+    discogs.discogsToken = token;
+    notifyListeners();
+    await _saveSettings();
+  }
+
   Future<void> _saveSettings() async {
     await _settingsFile.writeAsString(
         jsonEncode({
@@ -208,6 +219,7 @@ class PlattenStore extends ChangeNotifier {
       'sort': sortMode.name,
       'lastBackup': lastBackup?.toIso8601String(),
       'nmDone': _nmDone,
+      'discogsToken': discogs.discogsToken,
     }));
   }
 

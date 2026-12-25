@@ -4,8 +4,9 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
-/// Wird beim Bauen aus dem GitHub-Secret DISCOGS_TOKEN eingesetzt.
-const discogsToken = String.fromEnvironment('DISCOGS_TOKEN');
+/// Persönlicher Discogs-Zugang. Wird einmalig in der App eingetragen und nur
+/// auf dem Handy gespeichert, steckt also nicht in der öffentlichen APK.
+String discogsToken = '';
 
 const _userAgent = 'Plattenregal/0.3 +https://github.com/Mottt3/plattenregal';
 
@@ -93,7 +94,7 @@ int? _yearOf(dynamic v) => int.tryParse('${v ?? ''}'.split('-').first);
 
 Future<Map<String, dynamic>> _get(String path, Map<String, String> params) async {
   if (discogsToken.isEmpty) {
-    throw DiscogsException('Der Discogs-Zugang fehlt noch in dieser App-Version.');
+    throw DiscogsException('Bitte zuerst den Discogs-Zugang eintragen (Menü oben rechts).');
   }
   final http.Response res;
   try {
@@ -105,7 +106,7 @@ Future<Map<String, dynamic>> _get(String path, Map<String, String> params) async
     throw DiscogsException('Keine Verbindung zu Discogs. Ist das Internet an?');
   }
   if (res.statusCode == 401) {
-    throw DiscogsException('Discogs lehnt den Zugang ab (Token ungültig).');
+    throw DiscogsException('Discogs lehnt den Code ab. Bitte im Menü oben rechts den Discogs-Zugang neu eintragen.');
   }
   if (res.statusCode == 429) {
     throw DiscogsException('Zu viele Anfragen. Bitte kurz warten.');
@@ -383,4 +384,20 @@ Future<({double? value, String currency, String source})> bewerteRecord(
     int releaseId, String condition) async {
   final b = await bewerte(releaseId, condition);
   return (value: b.value, currency: b.currency, source: b.source);
+}
+
+/// Prüft einen Zugangscode. Gibt null zurück, wenn er funktioniert,
+/// sonst eine verständliche Fehlermeldung.
+Future<String?> pruefeZugang(String token) async {
+  try {
+    final res = await http.get(Uri.https('api.discogs.com', '/oauth/identity'), headers: {
+      'User-Agent': _userAgent,
+      'Authorization': 'Discogs token=$token',
+    }).timeout(const Duration(seconds: 15));
+    if (res.statusCode == 200) return null;
+    if (res.statusCode == 401) return 'Dieser Code stimmt nicht. Bitte noch einmal kopieren.';
+    return 'Discogs antwortet gerade nicht (${res.statusCode}). Bitte später probieren.';
+  } catch (_) {
+    return 'Keine Verbindung zu Discogs. Ist das Internet an?';
+  }
 }

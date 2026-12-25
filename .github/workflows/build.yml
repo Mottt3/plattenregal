@@ -54,11 +54,9 @@ jobs:
 
       - name: APK bauen
         env:
-          DISCOGS_TOKEN: ${{ secrets.DISCOGS_TOKEN }}
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
         run: |
-          if [ -z "$DISCOGS_TOKEN" ]; then echo "::warning::DISCOGS_TOKEN fehlt"; fi
-          flutter build apk --release --dart-define=DISCOGS_TOKEN="$DISCOGS_TOKEN" --dart-define=BUILD=${{ github.run_number }}
+          flutter build apk --release --dart-define=BUILD=${{ github.run_number }}
 
       - name: APK umbenennen
         run: cp build/app/outputs/flutter-apk/app-release.apk Plattenregal.apk
