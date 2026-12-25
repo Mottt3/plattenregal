@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../data/store.dart';
@@ -5,6 +7,7 @@ import '../models/platte.dart';
 import '../services/discogs.dart';
 import 'detail_screen.dart';
 import 'value_list_screen.dart';
+import 'year_list_screen.dart';
 
 /// Statistiken und Wert der Sammlung.
 class StatsScreen extends StatefulWidget {
@@ -198,9 +201,7 @@ class _StatsScreenState extends State<StatsScreen> {
               if (decades.isNotEmpty)
                 _Section('Jahrzehnte', _bars(decades, gold, 12, sortByKey: true)),
               if (years.isNotEmpty)
-                _Section('Älteste Platte', [_yearLine(context, years.first, gold)]),
-              if (years.length > 1)
-                _Section('Neueste Platte', [_yearLine(context, years.last, gold)]),
+                _Section('Zeitreise', [_Zeitreise(oldest: years.first, newest: years.last)]),
               _Section('Neu im Regal (12 Monate)', _bars(monthly, gold, 12, keepOrder: true)),
             ],
           ),
@@ -208,13 +209,6 @@ class _StatsScreenState extends State<StatsScreen> {
       },
     );
   }
-
-  Widget _yearLine(BuildContext context, Platte p, Color gold) => InkWell(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => DetailScreen(id: p.id)),
-        ),
-        child: _Line('${p.artist} – ${p.album}', '${p.year}', gold: gold),
-      );
 
   List<Widget> _bars(Map<String, int> m, Color gold, int max,
       {bool sortByKey = false, bool keepOrder = false}) {
@@ -346,6 +340,114 @@ class _Line extends StatelessWidget {
           const SizedBox(width: 12),
           Text(right, style: TextStyle(color: gold, fontWeight: FontWeight.w700)),
         ],
+      ),
+    );
+  }
+}
+
+/// Älteste und neueste Platte als Zeitstrahl, darunter der Link zur Liste.
+class _Zeitreise extends StatelessWidget {
+  const _Zeitreise({required this.oldest, required this.newest});
+  final Platte oldest, newest;
+
+  @override
+  Widget build(BuildContext context) {
+    final gold = Theme.of(context).colorScheme.primary;
+    final span = newest.year! - oldest.year!;
+    return Material(
+      color: const Color(0xFF161616),
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 5, child: _side(context, 'Älteste', oldest, gold)),
+                if (oldest.id != newest.id) ...[
+                  Expanded(
+                    flex: 3,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 48),
+                      child: Column(
+                        children: [
+                          Container(height: 2, color: gold.withAlpha(150)),
+                          const SizedBox(height: 6),
+                          Text(span == 1 ? '1 Jahr' : '$span Jahre',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Expanded(flex: 5, child: _side(context, 'Neueste', newest, gold)),
+                ],
+              ],
+            ),
+          ),
+          const Divider(height: 1, color: Color(0xFF262626)),
+          InkWell(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const YearListScreen()),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text('Alle Platten nach Jahr',
+                        style: TextStyle(color: gold, fontWeight: FontWeight.w600)),
+                  ),
+                  Icon(Icons.chevron_right, color: gold),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _side(BuildContext context, String label, Platte p, Color gold) {
+    final hasCover = p.frontPath != null && File(p.frontPath!).existsSync();
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => DetailScreen(id: p.id)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(6),
+        child: Column(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(
+                width: 84,
+                height: 84,
+                child: hasCover
+                    ? Image.file(File(p.frontPath!), fit: BoxFit.cover, cacheWidth: 260)
+                    : Container(
+                        color: const Color(0xFF262626),
+                        child: const Icon(Icons.album, size: 40, color: Colors.white24),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(label, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+            Text('${p.year}',
+                style: TextStyle(color: gold, fontSize: 20, fontWeight: FontWeight.w800)),
+            Text(p.artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            Text(p.album,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white60, fontSize: 12)),
+          ],
+        ),
       ),
     );
   }
